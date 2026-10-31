@@ -121,7 +121,7 @@ Robolectric 以 `@Config(sdk = [34])` + in-memory Room 執行；SDK jar 由 Grad
 ## 5. 已知落差／風險
 
 1. 所有 device 級測試未執行，不得視為已驗證。
-2. Release APK 使用 debug 簽章（`docs/PENDING_DECISIONS.md` 第 2 項）。
+2. Release APK 未簽章，無法安裝（`docs/PENDING_DECISIONS.md` 第 2 項）；請使用 debug APK。
 3. 重導向鏈（302 → 私有位址）未以 HTTPS 測試伺服器端到端模擬；每一跳的檢查邏輯已實作。
 4. Apple Lookup 地區差異未逐一驗證；失敗時提供 RSS 手動輸入。
 5. 播放器/下載的執行期行為（MediaController 執行緒、下載前景服務）僅通過編譯與靜態檢查。
@@ -138,3 +138,8 @@ Robolectric 以 `@Config(sdk = [34])` + in-memory Room 執行；SDK jar 由 Grad
 - 因專案路徑含非 ASCII 字元，Gradle build 目錄自動移至同磁碟的 ASCII 路徑 `E:\PodFlowBuild\app`
   （`build.gradle.kts` 偵測後設定），因此 APK 不在 `app/build/outputs`。
 - Release APK 未簽章，無法直接安裝；需要正式 keystore（見 `docs/PENDING_DECISIONS.md`）。
+- Debug APK 簽章驗證（`apksigner verify --print-certs`）：PASS，簽署者 `CN=Android Debug`，
+  憑證 SHA-256 `9FE7CA0387C36BBAEA86398DC3F29CC6DCF0BDC55F36253F66213D256E872E10`。
+- Release APK 簽章驗證：`DOES NOT VERIFY`（預期，未簽章）。
+- 本機另留存安裝用副本：`dist\PodFlow-1.0.0-debug.apk`（`dist/` 不進版控）。
+- 最終重跑（`cleanTest testDebugUnitTest --no-daemon --offline`）：72 tests、0 failures、2 skipped。
