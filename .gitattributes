@@ -1,0 +1,17 @@
+* text=auto
+
+*.kt text
+*.kts text
+*.xml text
+*.md text
+*.json text
+*.pro text
+*.properties text
+
+gradlew text eol=lf
+*.sh text eol=lf
+*.bat text eol=crlf
+
+*.jar binary
+*.png binary
+*.apk binary

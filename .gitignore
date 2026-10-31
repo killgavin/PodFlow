@@ -1,0 +1,32 @@
+# Gradle / Android build output
+.gradle/
+build/
+app/build/
+captures/
+.externalNativeBuild/
+.cxx/
+*.iml
+*.hprof
+*.class
+
+# Local machine configuration (never commit SDK paths or secrets)
+local.properties
+keystore.properties
+*.jks
+*.keystore
+signing.properties
+
+# IDE
+.idea/
+*.ipr
+*.iws
+.vscode/
+.DS_Store
+
+# Logs / temp
+*.log
+*.tmp
+*.bak
+
+# Kotlin
+.kotlin/
