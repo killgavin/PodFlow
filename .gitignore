@@ -30,3 +30,6 @@ signing.properties
 
 # Kotlin
 .kotlin/
+
+# Local APK copies for manual installation (not versioned)
+dist/

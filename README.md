@@ -54,7 +54,8 @@
 
 ## 安裝
 
-1. 將 `app-debug.apk`（`E:\PodFlowBuild\app\outputs\apk\debug\app-debug.apk`）傳到手機
+1. 將 `app-debug.apk` 傳到手機；本機已複製一份到 `dist\PodFlow-1.0.0-debug.apk`
+   （Gradle 原始產出：`E:\PodFlowBuild\app\outputs\apk\debug\app-debug.apk`）
 2. 首次安裝需允許「安裝未知來源應用程式」。
 3. 開啟 PodFlow → 右下角「＋」→ 貼上 RSS 或 Apple Podcasts 網址 → 訂閱。
 4. 點節目 → 點集數右側播放鍵；頂部播放列可展開完整播放器。
