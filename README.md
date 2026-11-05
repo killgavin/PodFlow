@@ -33,9 +33,10 @@
 .\gradlew.bat testDebugUnitTest    # JVM + Robolectric 單元測試
 ```
 
-> 專案路徑含非 ASCII 字元時，`gradle.properties` 已設定 `android.overridePathCheck=true`（AGP 實驗選項），
-> 且 `build.gradle.kts` 會自動把 build 目錄導向同磁碟 ASCII 路徑 `E:\PodFlowBuild\<module>`。
-> 若遇到工具相容問題，可將專案移至 ASCII 路徑。
+> `build.gradle.kts` 會把所有模組的 build 目錄統一導向專案根目錄下的 `Build\<module>`
+> （例如 `Build\app`，見 ADR-025），APK 與報告集中一處、方便查找與清理。
+> 若專案路徑再次包含非 ASCII 字元，會自動退回同磁碟的 ASCII 路徑 `E:\PodFlowBuild\<module>`；
+> `gradle.properties` 的 `android.overridePathCheck=true` 為該情況保留。
 
 ### 實機網路整合測試（選用）
 
@@ -47,15 +48,15 @@
 
 ### 建置輸出
 
-非 ASCII 專案路徑下 build 目錄會被導向：
+build 產物集中於 `Build\<module>`（專案根目錄下）：
 
-- Debug（可安裝，debug 簽章）：`E:\PodFlowBuild\app\outputs\apk\debug\app-debug.apk`
-- Release（未簽章，不可安裝）：`E:\PodFlowBuild\app\outputs\apk\release\app-release-unsigned.apk`
+- Debug（可安裝，debug 簽章）：`Build\app\outputs\apk\debug\app-debug.apk`
+- Release（未簽章，不可安裝）：`Build\app\outputs\apk\release\app-release-unsigned.apk`
 
 ## 安裝
 
 1. 將 `app-debug.apk` 傳到手機；本機已複製一份到 `dist\PodFlow-1.0.0-debug.apk`
-   （Gradle 原始產出：`E:\PodFlowBuild\app\outputs\apk\debug\app-debug.apk`）
+   （Gradle 原始產出：`Build\app\outputs\apk\debug\app-debug.apk`）
 2. 首次安裝需允許「安裝未知來源應用程式」。
 3. 開啟 PodFlow → 右下角「＋」→ 貼上 RSS 或 Apple Podcasts 網址 → 訂閱。
 4. 點節目 → 點集數右側播放鍵；頂部播放列可展開完整播放器。

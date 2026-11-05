@@ -125,7 +125,7 @@ Robolectric 以 `@Config(sdk = [34])` + in-memory Room 執行；SDK jar 由 Grad
 3. 重導向鏈（302 → 私有位址）未以 HTTPS 測試伺服器端到端模擬；每一跳的檢查邏輯已實作。
 4. Apple Lookup 地區差異未逐一驗證；失敗時提供 RSS 手動輸入。
 5. 播放器/下載的執行期行為（MediaController 執行緒、下載前景服務）僅通過編譯與靜態檢查。
-6. 專案路徑非 ASCII，需 `android.overridePathCheck=true`；build 目錄由 `build.gradle.kts` 導向 `E:\PodFlowBuild\<module>`，故測試與建置可於原路徑直接執行（ADR-023）。
+6. 專案路徑已於 2026-11-05 改為純 ASCII（`E:\MyProjects\PodFlow`）；build 目錄目前由 `build.gradle.kts` 統一導向 `<專案根>\Build\<module>`（ADR-025）。以下 2026-10-31 的產出紀錄是當時非 ASCII 路徑下的結果。
 
 ## 6. 建置產出（2026-10-31）
 
@@ -135,11 +135,24 @@ Robolectric 以 `@Config(sdk = [34])` + in-memory Room 執行；SDK jar 由 Grad
 | Release APK（未簽章） | `E:\PodFlowBuild\app\outputs\apk\release\app-release-unsigned.apk` | 17,173,597 bytes | `47A60CF7AAD0CCA4A213FA893C0CEC1DCD59600495CF2D32FE888FA9D2CA8CE6` |
 
 - Room schema v1 已匯出：`app/schemas/com.podflow.app.data.local.PodFlowDatabase/1.json`（10,997 bytes）。
-- 因專案路徑含非 ASCII 字元，Gradle build 目錄自動移至同磁碟的 ASCII 路徑 `E:\PodFlowBuild\app`
-  （`build.gradle.kts` 偵測後設定），因此 APK 不在 `app/build/outputs`。
+- 上表路徑為 2026-10-31 的實際位置；`E:\PodFlowBuild` 已停用，現行輸出路徑為
+  `Build\app\outputs\apk\...`（`build.gradle.kts` 統一設定，ADR-025）。
 - Release APK 未簽章，無法直接安裝；需要正式 keystore（見 `docs/PENDING_DECISIONS.md`）。
 - Debug APK 簽章驗證（`apksigner verify --print-certs`）：PASS，簽署者 `CN=Android Debug`，
   憑證 SHA-256 `9FE7CA0387C36BBAEA86398DC3F29CC6DCF0BDC55F36253F66213D256E872E10`。
 - Release APK 簽章驗證：`DOES NOT VERIFY`（預期，未簽章）。
 - 本機另留存安裝用副本：`dist\PodFlow-1.0.0-debug.apk`（`dist/` 不進版控）。
 - 最終重跑（`cleanTest testDebugUnitTest --no-daemon --offline`）：72 tests、0 failures、2 skipped。
+
+## 7. 建置輸出位置調整（2026-11-05）
+
+- `build.gradle.kts` 改為一律把各模組 build 目錄導向 `<專案根>\Build\<module>`（ADR-025）；
+  `E:\PodFlowBuild` 不再使用，`app\build` 與 `build\` 也不再產生。
+- 驗證環境：`E:\MyProjects\PodFlow`（純 ASCII 路徑）、JAVA_HOME=`E:\AndroidDev\jdk`（Temurin 21.0.13）。
+- 驗證結果：
+  - `gradlew :app:assembleDebug` → PASS；產出 `Build\app\outputs\apk\debug\app-debug.apk`
+    （24,419,395 bytes，SHA-256 `BD539EDCDD1CCAB4A5C7F58D0614296D4B4D647EADE5B8138556B4FF42203077`，與舊產物一致）。
+  - `gradlew :app:assembleRelease` → PASS；產出 `Build\app\outputs\apk\release\app-release-unsigned.apk`
+    （17,173,597 bytes，SHA-256 `0C339DE1AD02A664E314229BEC034D747AA73B02160A5C892351311E4E31BD49`）。
+  - `gradlew :app:testDebugUnitTest` → PASS；72 tests、0 failures、2 skipped，測試結果位於
+    `Build\app\test-results`，Robolectric 在新的 build 目錄下可正常載入測試類別。

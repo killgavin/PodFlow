@@ -50,3 +50,4 @@
 | ADR-022 | ACCEPTED | `podcasts` 新增 `http_etag`、`http_last_modified`，更新時送條件請求 | 支援 ETag/304，減少流量並保留既有資料；`FeedFetcherTest`、`SubscriptionRepositoryTest`（304）PASS |
 | ADR-023 | ACCEPTED | 專案路徑含非 ASCII 時使用 `android.overridePathCheck=true`，並由 `build.gradle.kts` 將 build 目錄導向同磁碟 ASCII 路徑 `E:\PodFlowBuild\<module>` | AGP 8.13 預設拒絕非 ASCII 路徑，且非 ASCII classpath 會讓測試 worker 找不到測試類別。驗證：`testDebugUnitTest`、`assembleDebug`、`assembleRelease` 直接於原路徑成功。風險：AGP 升級可能移除 override 選項，已列入 PENDING_DECISIONS |
 | ADR-024 | ACCEPTED | 以 Gradle configuration 預先解析 Robolectric `android-all-instrumented` 並設定 `robolectric.offline=true` | Robolectric 執行期自行下載 SDK jar 會停滯；改由 Gradle 解析可重現且可離線。驗證：`SubscriptionRepositoryTest` 8 項 PASS |
+| ADR-025 | ACCEPTED | 專案路徑改為純 ASCII（`E:\MyProjects\PodFlow`）後，所有模組 build 目錄統一導向 `<專案根>\Build\<module>`；若專案路徑再次含非 ASCII，才退回 `E:\PodFlowBuild\<module>` | 產物集中一處，APK／報告易查找與清理；`clean` 一次即可清光。驗證：`assembleDebug` 產出 `Build\app\outputs\apk\debug\app-debug.apk` |

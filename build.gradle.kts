@@ -7,17 +7,23 @@ plugins {
 }
 
 /**
- * Gradle/AGP on Windows mis-handles build outputs that live under a non-ASCII project path
- * (unit-test workers fail with ClassNotFoundException). When the project path contains non-ASCII
- * characters, move all module build directories to an ASCII path on the same drive so
- * `gradlew testDebugUnitTest` and `assembleDebug` work without a junction or extra setup.
+ * Collect every module's build output under `<project root>/Build/<module>` (instead of the
+ * scattered per-module `build/` folders) so APKs, reports and test results are in one predictable
+ * place that is easy to find and clean.
+ *
+ * Gradle/AGP on Windows also mis-handles build outputs under a non-ASCII project path (unit-test
+ * workers fail with ClassNotFoundException). If the project path ever contains non-ASCII
+ * characters again, fall back to an ASCII path on the same drive: AGP rejects build dirs on
+ * another drive, so a junction or extra setup is not an option.
  */
 val projectPathIsAscii = rootDir.absolutePath.all { it.code < 128 }
-if (!projectPathIsAscii) {
-    // Must stay on the same drive as the project: AGP rejects build dirs on another root.
-    val asciiBuildRoot = File(rootDir.toPath().root.toFile(), "PodFlowBuild")
-    logger.lifecycle("Non-ASCII project path detected; build outputs go to $asciiBuildRoot")
-    subprojects {
-        layout.buildDirectory.set(File(asciiBuildRoot, name))
-    }
+val buildRoot = if (projectPathIsAscii) {
+    File(rootDir, "Build")
+} else {
+    File(rootDir.toPath().root.toFile(), "PodFlowBuild")
+}
+logger.lifecycle("Build outputs go to $buildRoot")
+layout.buildDirectory.set(buildRoot)
+subprojects {
+    layout.buildDirectory.set(File(buildRoot, name))
 }

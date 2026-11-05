@@ -1,6 +1,7 @@
 # Gradle / Android build output
 .gradle/
 build/
+Build/
 app/build/
 captures/
 .externalNativeBuild/
