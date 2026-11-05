@@ -34,7 +34,8 @@
 ```
 
 > 專案路徑含非 ASCII 字元時，`gradle.properties` 已設定 `android.overridePathCheck=true`（AGP 實驗選項），
-> 且 `build.gradle.kts` 會自動把 build 目錄導向同磁碟 ASCII 路徑 `E:\PodFlowBuild\<module>`。
+> 且 `build.gradle.kts` 會自動把 build 目錄導向同磁碟 ASCII 路徑
+> `E:\PodFlowBuild\PodFlow\<module>`（以專案資料夾名分層，多個專案可共用 `PodFlowBuild`）。
 > 若遇到工具相容問題，可將專案移至 ASCII 路徑。
 
 ### 實機網路整合測試（選用）
@@ -49,13 +50,13 @@
 
 非 ASCII 專案路徑下 build 目錄會被導向：
 
-- Debug（可安裝，debug 簽章）：`E:\PodFlowBuild\app\outputs\apk\debug\app-debug.apk`
-- Release（未簽章，不可安裝）：`E:\PodFlowBuild\app\outputs\apk\release\app-release-unsigned.apk`
+- Debug（可安裝，debug 簽章）：`E:\PodFlowBuild\PodFlow\app\outputs\apk\debug\app-debug.apk`
+- Release（未簽章，不可安裝）：`E:\PodFlowBuild\PodFlow\app\outputs\apk\release\app-release-unsigned.apk`
 
 ## 安裝
 
 1. 將 `app-debug.apk` 傳到手機；本機已複製一份到 `dist\PodFlow-1.0.0-debug.apk`
-   （Gradle 原始產出：`E:\PodFlowBuild\app\outputs\apk\debug\app-debug.apk`）
+   （Gradle 原始產出：`E:\PodFlowBuild\PodFlow\app\outputs\apk\debug\app-debug.apk`）
 2. 首次安裝需允許「安裝未知來源應用程式」。
 3. 開啟 PodFlow → 右下角「＋」→ 貼上 RSS 或 Apple Podcasts 網址 → 訂閱。
 4. 點節目 → 點集數右側播放鍵；頂部播放列可展開完整播放器。

@@ -125,17 +125,17 @@ Robolectric 以 `@Config(sdk = [34])` + in-memory Room 執行；SDK jar 由 Grad
 3. 重導向鏈（302 → 私有位址）未以 HTTPS 測試伺服器端到端模擬；每一跳的檢查邏輯已實作。
 4. Apple Lookup 地區差異未逐一驗證；失敗時提供 RSS 手動輸入。
 5. 播放器/下載的執行期行為（MediaController 執行緒、下載前景服務）僅通過編譯與靜態檢查。
-6. 專案路徑非 ASCII，需 `android.overridePathCheck=true`；build 目錄由 `build.gradle.kts` 導向 `E:\PodFlowBuild\<module>`，故測試與建置可於原路徑直接執行（ADR-023）。
+6. 專案路徑非 ASCII，需 `android.overridePathCheck=true`；build 目錄由 `build.gradle.kts` 導向 `E:\PodFlowBuild\PodFlow\<module>`，故測試與建置可於原路徑直接執行（ADR-023）。
 
 ## 6. 建置產出（2026-10-31）
 
 | 產物 | 路徑 | 大小 | SHA-256 |
 |---|---|---|---|
-| Debug APK | `E:\PodFlowBuild\app\outputs\apk\debug\app-debug.apk` | 24,419,395 bytes | `BD539EDCDD1CCAB4A5C7F58D0614296D4B4D647EADE5B8138556B4FF42203077` |
-| Release APK（未簽章） | `E:\PodFlowBuild\app\outputs\apk\release\app-release-unsigned.apk` | 17,173,597 bytes | `47A60CF7AAD0CCA4A213FA893C0CEC1DCD59600495CF2D32FE888FA9D2CA8CE6` |
+| Debug APK | `E:\PodFlowBuild\PodFlow\app\outputs\apk\debug\app-debug.apk` | 24,419,395 bytes | `BD539EDCDD1CCAB4A5C7F58D0614296D4B4D647EADE5B8138556B4FF42203077` |
+| Release APK（未簽章） | `E:\PodFlowBuild\PodFlow\app\outputs\apk\release\app-release-unsigned.apk` | 17,173,597 bytes | `47A60CF7AAD0CCA4A213FA893C0CEC1DCD59600495CF2D32FE888FA9D2CA8CE6` |
 
 - Room schema v1 已匯出：`app/schemas/com.podflow.app.data.local.PodFlowDatabase/1.json`（10,997 bytes）。
-- 因專案路徑含非 ASCII 字元，Gradle build 目錄自動移至同磁碟的 ASCII 路徑 `E:\PodFlowBuild\app`
+- 因專案路徑含非 ASCII 字元，Gradle build 目錄自動移至同磁碟的 ASCII 路徑 `E:\PodFlowBuild\PodFlow\app`
   （`build.gradle.kts` 偵測後設定），因此 APK 不在 `app/build/outputs`。
 - Release APK 未簽章，無法直接安裝；需要正式 keystore（見 `docs/PENDING_DECISIONS.md`）。
 - Debug APK 簽章驗證（`apksigner verify --print-certs`）：PASS，簽署者 `CN=Android Debug`，

@@ -48,8 +48,8 @@
 - **影響範圍**：`gradle.properties` 需設定實驗性 `android.overridePathCheck=true`；build 產物
   不在專案內的 `app/build`。
 - **已嘗試**：`build.gradle.kts` 在偵測到非 ASCII 路徑時，自動把 build 目錄導向同磁碟的
-  `E:\PodFlowBuild\<module>`；`testDebugUnitTest`、`assembleDebug`、`assembleRelease` 因此可
-  直接在原路徑執行。APK 位於 `E:\PodFlowBuild\app\outputs\apk\`。
+  `E:\PodFlowBuild\PodFlow\<module>`；`testDebugUnitTest`、`assembleDebug`、`assembleRelease`
+  因此可直接在原路徑執行。APK 位於 `E:\PodFlowBuild\PodFlow\app\outputs\apk\`。
 - **建議處理**：維持現狀即可；若未來升級 AGP 或遇到工具問題，可將專案移至 ASCII 路徑
   （例如 `E:\Android\PodFlow`）。
 - **是否影響 APK 建置**：否。**是否影響核心功能**：否。

@@ -15,7 +15,12 @@ plugins {
 val projectPathIsAscii = rootDir.absolutePath.all { it.code < 128 }
 if (!projectPathIsAscii) {
     // Must stay on the same drive as the project: AGP rejects build dirs on another root.
-    val asciiBuildRoot = File(rootDir.toPath().root.toFile(), "PodFlowBuild")
+    // Group outputs per project so several projects can share <drive>:\PodFlowBuild, and sanitize
+    // the folder name so the resulting path stays ASCII even if the project folder is renamed.
+    val projectFolder = rootDir.name.map { c ->
+        if (c.code < 128 && (c.isLetterOrDigit() || c == '-' || c == '_')) c else '_'
+    }.joinToString("")
+    val asciiBuildRoot = File(rootDir.toPath().root.toFile(), "PodFlowBuild/$projectFolder")
     logger.lifecycle("Non-ASCII project path detected; build outputs go to $asciiBuildRoot")
     subprojects {
         layout.buildDirectory.set(File(asciiBuildRoot, name))
