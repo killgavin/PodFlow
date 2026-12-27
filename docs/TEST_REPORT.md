@@ -156,3 +156,12 @@ Robolectric 以 `@Config(sdk = [34])` + in-memory Room 執行；SDK jar 由 Grad
     （17,173,597 bytes，SHA-256 `0C339DE1AD02A664E314229BEC034D747AA73B02160A5C892351311E4E31BD49`）。
   - `gradlew :app:testDebugUnitTest` → PASS；72 tests、0 failures、2 skipped，測試結果位於
     `Build\app\test-results`，Robolectric 在新的 build 目錄下可正常載入測試類別。
+## 8. 圓桌第一批修正（2026-12-27）
+
+- 新增/更新測試：SafeHttpClient 真實 transport 304、FeedFetcher http 失敗保留原因、
+  RssParser 重複 GUID 換序與 enclosure 候選、FeedMergePlanner 舊資料列換序對齊、
+  SubscriptionRepository 重導向去重（C→B 與已知 alias）、Opml 往返。
+- 執行環境無 JDK（`java` 不存在、`/usr/lib/jvm` 無可用 JDK）且無 Android SDK；
+  依指示未自行下載工具鏈。`./gradlew :app:testDebugUnitTest`：**NOT RUN**。
+- 實機驗證（背景播放、通知、下載 requirements 切換、OPML 檔案選擇器）：**NOT RUN**，
+  待 Gavin 在 Windows/Android 環境建置與實測後補記，不得以本節視為 PASS。

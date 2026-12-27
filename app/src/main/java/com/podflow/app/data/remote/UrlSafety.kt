@@ -1,8 +1,5 @@
 package com.podflow.app.data.remote
 
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.URI
@@ -10,9 +7,9 @@ import java.net.URI
 /**
  * URL safety checks applied to every user-supplied URL and to every redirect hop.
  *
- * The checks are defence in depth for a client-side app: reject non-HTTP(S) schemes, userinfo,
- * localhost/site-local host names, loopback / link-local / private / multicast IP literals and
- * hostnames that resolve to such addresses. DNS resolution is bounded by a timeout.
+ * Personal-use minimum: reject non-HTTP(S) schemes, userinfo, localhost/site-local host names
+ * and loopback / link-local / private IP literals. No DNS pre-resolution (it cannot bind the
+ * address OkHttp later connects to) and no cloud-metadata blocklist.
  */
 object UrlSafety {
 
@@ -38,7 +35,7 @@ object UrlSafety {
             return fail(PodcastErrorKind.INVALID_URL, "網址缺少有效的網域")
         }
         if (host in localHostNames || host.endsWith(".localhost") || host.endsWith(".local") ||
-            host.endsWith(".internal") || host == "metadata.google.internal"
+            host.endsWith(".internal")
         ) {
             return fail(PodcastErrorKind.UNSAFE_URL, "不允許連線到本機或內部網路位址")
         }
@@ -53,32 +50,6 @@ object UrlSafety {
             }
         }
         return Result(true)
-    }
-
-    /** Basic checks plus DNS resolution of the host, rejecting hosts that map to private ranges. */
-    suspend fun checkWithDns(raw: String, timeoutMs: Long = 4_000): Result = withContext(Dispatchers.IO) {
-        val basic = check(raw)
-        if (!basic.ok) return@withContext basic
-        val host = try {
-            URI(raw.trim()).host?.lowercase()
-        } catch (_: Exception) {
-            null
-        } ?: return@withContext fail(PodcastErrorKind.INVALID_URL, "網址缺少有效的網域")
-
-        if (isIpLiteral(host)) return@withContext basic
-
-        val addresses = try {
-            withTimeoutOrNull(timeoutMs) { InetAddress.getAllByName(stripBrackets(host)) }
-        } catch (_: Exception) {
-            null
-        }
-        if (addresses.isNullOrEmpty()) {
-            return@withContext fail(PodcastErrorKind.NETWORK, "無法解析網域：$host")
-        }
-        if (addresses.any { isBlockedAddress(it) }) {
-            return@withContext fail(PodcastErrorKind.UNSAFE_URL, "網域解析到本機或私有網路位址，已封鎖")
-        }
-        basic
     }
 
     fun isBlockedAddress(address: InetAddress): Boolean {
@@ -99,10 +70,6 @@ object UrlSafety {
                 b0 == 172 && b1 in 16..31 -> true // private
                 b0 == 192 && b1 == 168 -> true // private
                 b0 == 100 && b1 in 64..127 -> true // shared address space (CGNAT)
-                b0 == 192 && b1 == 0 -> true // 192.0.0.0/24, 192.0.2.0/24 (doc/test)
-                b0 == 198 && (b1 == 18 || b1 == 19) -> true // benchmarking
-                b0 == 198 && b1 == 51 -> true // TEST-NET-2
-                b0 == 203 && b1 == 0 -> true // TEST-NET-3
                 b0 >= 224 -> true // multicast / reserved
                 else -> false
             }

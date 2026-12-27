@@ -41,6 +41,7 @@ class SubscriptionRepositoryTest {
     private var feedCode = 200
     private var appleFeedUrl = "https://example.com/feed.xml"
     private var failure: PodcastException? = null
+    private var finalUrlOverride: String? = null
 
     private val fixedNow = 1_700_000_000_000L
 
@@ -62,7 +63,7 @@ class SubscriptionRepositoryTest {
                     """.trimIndent(),
                 )
                 feedCode != 200 -> httpResponse(url, code = feedCode)
-                else -> httpResponse(url, body = feedBody)
+                else -> httpResponse(url, body = feedBody, finalUrl = finalUrlOverride ?: url)
             }
         }
         val fetcher = FeedFetcher(transport, RssParser(parserProvider = { KXmlParser() }))
@@ -125,6 +126,33 @@ class SubscriptionRepositoryTest {
         assertEquals(apple.podcastId, (rss as SubscriptionResult.AlreadySubscribed).podcastId)
 
         assertNotNull(db.aliasDao().find(SubscriptionRepository.TYPE_APPLE_COLLECTION_ID, "123"))
+    }
+
+    @Test
+    fun `redirecting alias does not create a duplicate subscription`() = runTest {
+        val first = repository.subscribe("https://example.com/feed.xml") as SubscriptionResult.Subscribed
+
+        // C redirects to the already-subscribed B: must merge into B, not duplicate it.
+        finalUrlOverride = "https://example.com/feed.xml"
+        val second = repository.subscribe("https://example.com/old-feed.xml")
+
+        assertTrue(second is SubscriptionResult.AlreadySubscribed)
+        assertEquals(first.podcastId, (second as SubscriptionResult.AlreadySubscribed).podcastId)
+        assertEquals(1, db.podcastDao().getAll().size)
+        assertEquals(1, db.episodeDao().getByPodcast(first.podcastId).size)
+    }
+
+    @Test
+    fun `known redirect target alias deduplicates`() = runTest {
+        // Subscribing A lands on B, so B is recorded as a feed-url alias.
+        finalUrlOverride = "https://example.com/final.xml"
+        val first = repository.subscribe("https://example.com/feed.xml") as SubscriptionResult.Subscribed
+
+        val second = repository.subscribe("https://example.com/final.xml")
+
+        assertTrue(second is SubscriptionResult.AlreadySubscribed)
+        assertEquals(first.podcastId, (second as SubscriptionResult.AlreadySubscribed).podcastId)
+        assertEquals(1, db.podcastDao().getAll().size)
     }
 
     @Test

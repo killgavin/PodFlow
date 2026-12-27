@@ -11,6 +11,7 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
+import com.podflow.app.data.repository.SettingsRepository
 import com.podflow.app.domain.Episode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -42,7 +43,10 @@ data class PlaybackUiState(
  * Single MediaController connection for the whole app. The Compose UI only talks to this class,
  * never to ExoPlayer/MediaSession directly (ARCHITECTURE.md).
  */
-class PlaybackConnection(private val context: Context) {
+class PlaybackConnection(
+    private val context: Context,
+    private val settingsRepository: SettingsRepository,
+) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val _state = MutableStateFlow(PlaybackUiState())
@@ -53,6 +57,17 @@ class PlaybackConnection(private val context: Context) {
     private var ticker: Job? = null
     private var pendingEpisode: Episode? = null
     private var pendingPodcastTitle: String? = null
+
+    // Latest configured default speed, kept current so starting an episode can apply it
+    // synchronously instead of waiting on DataStore.
+    @Volatile
+    private var defaultSpeed: Float = 1f
+
+    init {
+        scope.launch {
+            settingsRepository.settings.collect { defaultSpeed = it.playbackSpeed }
+        }
+    }
 
     private val listener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) = updateState()
@@ -120,6 +135,7 @@ class PlaybackConnection(private val context: Context) {
             .build()
 
         active.setMediaItem(item, startPositionFor(episode))
+        active.setPlaybackSpeed(defaultSpeed)
         active.prepare()
         active.play()
         updateState()

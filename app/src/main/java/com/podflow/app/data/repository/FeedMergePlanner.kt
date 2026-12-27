@@ -36,7 +36,10 @@ data class MergePlan(
  *
  * Only remote metadata is updated; playback position, completed flag and last-played timestamp
  * belong to the user and are never part of this plan. Episodes are matched by the feed-scoped
- * identity key, so GUID changes create a new row instead of overwriting progress.
+ * identity key first. A parsed episode with no key match may still match an unclaimed existing
+ * row with the same GUID, audio URL and publication date: that covers rows stored before
+ * duplicate GUIDs stopped receiving the plain GUID key, so their progress stays attached to
+ * the same episode even when the feed order reverses. Anything else is a new row.
  */
 object FeedMergePlanner {
 
@@ -46,9 +49,16 @@ object FeedMergePlanner {
         val inserts = mutableListOf<ParsedEpisode>()
         val updates = mutableListOf<EpisodeMetadataUpdate>()
 
+        val claimedIds = mutableSetOf<String>()
         for (episode in parsed) {
             if (!plannedKeys.add(episode.identityKey)) continue
-            val current = byIdentity[episode.identityKey]
+            val current = byIdentity[episode.identityKey]?.takeIf { claimedIds.add(it.id) }
+                ?: existing.firstOrNull { candidate ->
+                    candidate.id !in claimedIds &&
+                        candidate.guid != null && candidate.guid == episode.guid &&
+                        candidate.audioUrl == episode.audioUrl &&
+                        candidate.publishedAt == episode.publishedAt
+                }?.also { claimedIds.add(it.id) }
             if (current == null) {
                 inserts.add(episode)
                 continue

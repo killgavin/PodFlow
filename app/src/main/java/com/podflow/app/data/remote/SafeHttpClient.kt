@@ -29,7 +29,7 @@ data class HttpResponse(
 /**
  * OkHttp wrapper that enforces the project's network safety rules:
  * - HTTPS only (callers upgrade http:// before calling),
- * - URL/DNS validation on the original URL and on every redirect hop,
+ * - literal URL validation on the original URL and on every redirect hop (no DNS pre-resolution),
  * - at most 5 redirects,
  * - bounded response size,
  * - localized error mapping.
@@ -59,7 +59,7 @@ class SafeHttpClient(
                     "基於安全考量只允許 HTTPS 連線",
                 )
             }
-            val safety = UrlSafety.checkWithDns(currentUrl)
+            val safety = UrlSafety.check(currentUrl)
             if (!safety.ok) {
                 throw PodcastException(safety.kind, safety.message)
             }
@@ -86,6 +86,19 @@ class SafeHttpClient(
             }
 
             response.use { resp ->
+                // 304 is not a redirect: it has no Location and means "keep existing data".
+                if (resp.code == 304) {
+                    return HttpResponse(
+                        requestedUrl = url,
+                        finalUrl = currentUrl,
+                        code = 304,
+                        body = null,
+                        contentType = resp.body?.contentType()?.toString(),
+                        etag = resp.header("ETag"),
+                        lastModified = resp.header("Last-Modified"),
+                        retryAfterSeconds = parseRetryAfter(resp.header("Retry-After")),
+                    )
+                }
                 if (resp.code in 300..399) {
                     val location = resp.header("Location")
                         ?: throw PodcastException(PodcastErrorKind.HTTP_ERROR, "伺服器回傳無效的重新導向", resp.code)
@@ -107,19 +120,6 @@ class SafeHttpClient(
                 val lastModified = resp.header("Last-Modified")
                 val retryAfter = parseRetryAfter(resp.header("Retry-After"))
                 val contentType = body?.contentType()?.toString()
-
-                if (resp.code == 304) {
-                    return HttpResponse(
-                        requestedUrl = url,
-                        finalUrl = currentUrl,
-                        code = 304,
-                        body = null,
-                        contentType = contentType,
-                        etag = etag,
-                        lastModified = lastModified,
-                        retryAfterSeconds = retryAfter,
-                    )
-                }
 
                 if (resp.code !in 200..299) {
                     // Drain a small amount so the connection can be reused, but ignore the payload.

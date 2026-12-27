@@ -26,7 +26,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.podflow.app.R
 import com.podflow.app.ui.util.Formatters
 import com.podflow.app.viewmodel.SettingsViewModel
@@ -39,6 +47,37 @@ private val SEEK_OPTIONS = listOf(10, 15, 30, 45, 60)
 fun SettingsScreen(viewModel: SettingsViewModel) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val storage by viewModel.storage.collectAsStateWithLifecycle()
+    val message by viewModel.message.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/x-opml"),
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val opml = viewModel.buildOpmlExport()
+                withContext(Dispatchers.IO) {
+                    context.contentResolver.openOutputStream(uri)?.use { stream ->
+                        stream.write(opml.toByteArray(Charsets.UTF_8))
+                    }
+                }
+            }
+        }
+    }
+    val importLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val text = withContext(Dispatchers.IO) {
+                    context.contentResolver.openInputStream(uri)
+                        ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                }
+                if (text != null) viewModel.importOpml(text)
+            }
+        }
+    }
 
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(title = { Text(stringResource(R.string.settings_title)) })
@@ -144,6 +183,33 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                    }
+                }
+            }
+
+            item(key = "data") {
+                SettingsSection(title = stringResource(R.string.settings_section_data)) {
+                    Text(
+                        text = stringResource(R.string.settings_opml_body),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        OutlinedButton(onClick = { exportLauncher.launch("podflow-subscriptions.opml") }) {
+                            Text(stringResource(R.string.settings_opml_export))
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                importLauncher.launch(arrayOf("text/x-opml", "text/xml", "application/xml", "*/*"))
+                            },
+                        ) {
+                            Text(stringResource(R.string.settings_opml_import))
+                        }
+                    }
+                    message?.let { text ->
+                        Spacer(Modifier.height(12.dp))
+                        Text(text = text, style = MaterialTheme.typography.bodyMedium)
                     }
                 }
             }

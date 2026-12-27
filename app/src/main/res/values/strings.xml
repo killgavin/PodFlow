@@ -72,8 +72,12 @@
     <string name="downloads_empty_title">沒有下載項目</string>
     <string name="downloads_empty_body">在節目頁面點按下載圖示，即可離線收聽。</string>
     <string name="downloads_storage">已使用 %1$s · 裝置可用 %2$s</string>
-    <string name="downloads_allow_metered">允許行動網路下載</string>
-    <string name="downloads_allow_metered_body">預設只在 Wi-Fi 下載，避免行動數據費用。</string>
+    <string name="downloads_allow_metered">允許計量網路下載</string>
+    <string name="downloads_allow_metered_body">關閉時僅非計量網路下載（通常為 Wi-Fi），避免行動數據費用。</string>
+    <string name="settings_section_data">訂閱清單</string>
+    <string name="settings_opml_export">匯出 OPML</string>
+    <string name="settings_opml_import">匯入 OPML</string>
+    <string name="settings_opml_body">OPML 只搬訂閱網址，不含播放進度與下載檔案。</string>
     <string name="downloads_delete">刪除</string>
     <string name="downloads_retry">重試</string>
     <string name="downloads_pending">等待下載</string>

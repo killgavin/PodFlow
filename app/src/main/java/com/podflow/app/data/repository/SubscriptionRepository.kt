@@ -23,12 +23,28 @@ import kotlinx.coroutines.flow.map
 import java.util.UUID
 
 sealed interface SubscriptionResult {
-    data class Subscribed(val podcastId: String, val title: String, val episodeCount: Int) : SubscriptionResult
-    data class AlreadySubscribed(val podcastId: String, val title: String) : SubscriptionResult
+    data class Subscribed(
+        val podcastId: String,
+        val title: String,
+        val episodeCount: Int,
+        val skippedItemCount: Int = 0,
+    ) : SubscriptionResult
+
+    data class AlreadySubscribed(
+        val podcastId: String,
+        val title: String,
+        val episodeCount: Int = 0,
+        val skippedItemCount: Int = 0,
+    ) : SubscriptionResult
 }
 
 sealed interface RefreshResult {
-    data class Updated(val podcastId: String, val newEpisodes: Int) : RefreshResult
+    data class Updated(
+        val podcastId: String,
+        val newEpisodes: Int,
+        val totalEpisodes: Int = 0,
+        val skippedItemCount: Int = 0,
+    ) : RefreshResult
     data class NotModified(val podcastId: String) : RefreshResult
 }
 
@@ -91,11 +107,13 @@ class SubscriptionRepository(
             ?: throw PodcastException(PodcastErrorKind.INVALID_URL, "無法辨識 Feed 網址")
 
         val canonicalMatch = podcastDao.getByCanonical(canonical)
-        val appleAliasPodcast = appleId?.let { id ->
-            aliasDao.find(TYPE_APPLE_COLLECTION_ID, id)?.let { podcastDao.getById(it.podcastId) }
-        }
+        val appleAliasPodcast = appleId?.let { findPodcastByAlias(TYPE_APPLE_COLLECTION_ID, it) }
+        // The entered URL may already be recorded as a redirect alias of an existing
+        // subscription even when it is not that subscription's canonical URL.
+        val feedAliasPodcast = findPodcastByAlias(TYPE_FEED_URL, canonical)
 
-        if (canonicalMatch != null && appleAliasPodcast != null && canonicalMatch.id != appleAliasPodcast.id) {
+        val knownIds = listOfNotNull(canonicalMatch?.id, appleAliasPodcast?.id, feedAliasPodcast?.id)
+        if (knownIds.distinct().size > 1) {
             throw conflict()
         }
 
@@ -109,14 +127,23 @@ class SubscriptionRepository(
         }
 
         // Known Apple show or known feed alias: verify through the redirect chain before merging.
-        if (appleAliasPodcast != null) {
+        val knownPodcast = appleAliasPodcast ?: feedAliasPodcast
+        if (knownPodcast != null) {
             val fetched = fetchForSubscription(feedUrl)
             val finalCanonical = FeedUrl.canonicalize(fetched.finalUrl)
-            if (finalCanonical == null || finalCanonical != appleAliasPodcast.feedUrlCanonical) {
+            val finalOwner = finalCanonical?.let { final ->
+                podcastDao.getByCanonical(final) ?: findPodcastByAlias(TYPE_FEED_URL, final)
+            }
+            if (finalCanonical == null || (finalOwner != null && finalOwner.id != knownPodcast.id)) {
                 throw conflict()
             }
-            mergeFetched(appleAliasPodcast, fetched, appleId, canonical)
-            return SubscriptionResult.AlreadySubscribed(appleAliasPodcast.id, fetched.feed.title)
+            mergeFetched(knownPodcast, fetched, appleId, canonical)
+            return SubscriptionResult.AlreadySubscribed(
+                knownPodcast.id,
+                fetched.feed.title,
+                fetched.feed.episodes.size,
+                fetched.feed.skippedItemCount,
+            )
         }
 
         // New subscription: fetch first, then write everything in one transaction.
@@ -124,14 +151,24 @@ class SubscriptionRepository(
         var resultPodcastId = ""
         var resultTitle = fetched.feed.title
         var insertedEpisodes = 0
+        var alreadySubscribed = false
 
         db.withTransaction {
-            val recheck = podcastDao.getByCanonical(canonical)
-            if (recheck != null) {
-                addAliasIfFree(recheck.id, TYPE_APPLE_COLLECTION_ID, appleId)
-                addAliasIfFree(recheck.id, TYPE_FEED_URL, canonical)
-                resultPodcastId = recheck.id
-                resultTitle = recheck.title
+            // Re-check inside the transaction, including where the redirect chain landed:
+            // adding C that redirects to an already-subscribed B must merge into B, not
+            // create a second subscription with split playback progress.
+            val finalCanonical = FeedUrl.canonicalize(fetched.finalUrl)
+            val existing = podcastDao.getByCanonical(canonical)
+                ?: findPodcastByAlias(TYPE_FEED_URL, canonical)
+                ?: finalCanonical?.let { podcastDao.getByCanonical(it) }
+                ?: finalCanonical?.let { findPodcastByAlias(TYPE_FEED_URL, it) }
+            if (existing != null) {
+                val appleOwner = appleId?.let { findPodcastByAlias(TYPE_APPLE_COLLECTION_ID, it) }
+                if (appleOwner != null && appleOwner.id != existing.id) throw conflict()
+                mergeFetchedInTransaction(existing, fetched, appleId, canonical)
+                resultPodcastId = existing.id
+                resultTitle = fetched.feed.title
+                alreadySubscribed = true
                 return@withTransaction
             }
             if (appleId != null && aliasDao.find(TYPE_APPLE_COLLECTION_ID, appleId) != null) {
@@ -163,7 +200,21 @@ class SubscriptionRepository(
             resultTitle = podcast.title
         }
 
-        return SubscriptionResult.Subscribed(resultPodcastId, resultTitle, insertedEpisodes)
+        return if (alreadySubscribed) {
+            SubscriptionResult.AlreadySubscribed(
+                resultPodcastId,
+                resultTitle,
+                fetched.feed.episodes.size,
+                fetched.feed.skippedItemCount,
+            )
+        } else {
+            SubscriptionResult.Subscribed(
+                resultPodcastId,
+                resultTitle,
+                insertedEpisodes,
+                fetched.feed.skippedItemCount,
+            )
+        }
     }
 
     suspend fun refresh(podcastId: String): RefreshResult {
@@ -192,7 +243,12 @@ class SubscriptionRepository(
                         addRedirectAlias(podcastId, fetched.finalUrl, podcast.feedUrlCanonical)
                         newEpisodes = insertEpisodes(podcastId, fetched.feed.episodes)
                     }
-                    RefreshResult.Updated(podcastId, newEpisodes)
+                    RefreshResult.Updated(
+                        podcastId,
+                        newEpisodes,
+                        fetched.feed.episodes.size,
+                        fetched.feed.skippedItemCount,
+                    )
                 }
             }
         } catch (e: PodcastException) {
@@ -227,10 +283,37 @@ class SubscriptionRepository(
             .forEach { podcast -> runCatching { refresh(podcast.id) } }
     }
 
+    data class OpmlImportSummary(val subscribed: Int, val alreadySubscribed: Int, val failed: Int)
+
+    /**
+     * Imports OPML subscription URLs through the normal subscribe flow, so de-duplication
+     * and validation behave exactly like manual entry. One failure never blocks the rest.
+     */
+    suspend fun importOpml(opmlText: String): OpmlImportSummary {
+        val urls = com.podflow.app.data.remote.Opml.parseFeedUrls(opmlText)
+        var subscribed = 0
+        var already = 0
+        var failed = 0
+        for (url in urls) {
+            try {
+                when (subscribe(url)) {
+                    is SubscriptionResult.Subscribed -> subscribed++
+                    is SubscriptionResult.AlreadySubscribed -> already++
+                }
+            } catch (_: Exception) {
+                failed++
+            }
+        }
+        return OpmlImportSummary(subscribed, already, failed)
+    }
+
     /** Deletes the subscription; Room cascades episodes, aliases and download records. */
     suspend fun unsubscribe(podcastId: String) {
         podcastDao.deleteById(podcastId)
     }
+
+    private suspend fun findPodcastByAlias(type: String, value: String): PodcastEntity? =
+        aliasDao.find(type, value)?.let { podcastDao.getById(it.podcastId) }
 
     private suspend fun mergeFetched(
         existing: PodcastEntity,
@@ -238,24 +321,36 @@ class SubscriptionRepository(
         appleId: String?,
         canonical: String,
     ) {
-        db.withTransaction {
-            podcastDao.updateAfterFetch(
-                id = existing.id,
-                title = fetched.feed.title.ifBlank { existing.title },
-                author = fetched.feed.author ?: existing.author,
-                description = fetched.feed.description ?: existing.description,
-                imageUrl = fetched.feed.imageUrl ?: existing.imageUrl,
-                fetchedAt = clock(),
-                status = STATUS_OK,
-                etag = fetched.etag,
-                lastModified = fetched.lastModified,
-            )
-            addAliasIfFree(existing.id, TYPE_APPLE_COLLECTION_ID, appleId)
-            addAliasIfFree(existing.id, TYPE_FEED_URL, canonical)
-            addRedirectAlias(existing.id, fetched.finalUrl, canonical)
-            insertEpisodes(existing.id, fetched.feed.episodes)
-        }
+        db.withTransaction { mergeFetchedInTransaction(existing, fetched, appleId, canonical) }
     }
+
+    /** Caller must already hold a Room transaction. */
+    private suspend fun mergeFetchedInTransaction(
+        existing: PodcastEntity,
+        fetched: FeedFetchResult.Success,
+        appleId: String?,
+        canonical: String,
+    ) {
+        podcastDao.updateAfterFetch(
+            id = existing.id,
+            title = fetched.feed.title.ifBlank { existing.title },
+            author = fetched.feed.author ?: existing.author,
+            description = fetched.feed.description ?: existing.description,
+            imageUrl = fetched.feed.imageUrl ?: existing.imageUrl,
+            fetchedAt = clock(),
+            status = STATUS_OK,
+            etag = fetched.etag,
+            lastModified = fetched.lastModified,
+        )
+        addAliasIfFree(existing.id, TYPE_APPLE_COLLECTION_ID, appleId)
+        addAliasIfFree(existing.id, TYPE_FEED_URL, canonical)
+        addRedirectAlias(existing.id, fetched.finalUrl, canonical)
+        insertEpisodes(existing.id, fetched.feed.episodes)
+    }
+
+    /** All subscribed feed URLs, for OPML export. */
+    suspend fun listFeedUrls(): List<Pair<String, String>> =
+        podcastDao.getAll().map { it.title to it.feedUrl }
 
     private suspend fun fetchForSubscription(feedUrl: String): FeedFetchResult.Success {
         return when (val result = feedFetcher.fetch(feedUrl)) {

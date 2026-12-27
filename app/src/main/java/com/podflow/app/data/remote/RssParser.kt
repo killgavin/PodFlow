@@ -56,8 +56,15 @@ class RssParser(
     fun parse(text: String): ParsedFeed = parse(text.toByteArray(Charsets.UTF_8))
 
     private fun configure(parser: XmlPullParser) {
-        runCatching { parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, true) }
-        runCatching { parser.setFeature(FEATURE_PROCESS_DOCDECL, false) }
+        // Namespace handling decides which elements count as core RSS, and docdecl processing
+        // must stay off; if the parser cannot honour either, fail instead of silently
+        // parsing with weaker rules than intended.
+        try {
+            parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, true)
+            parser.setFeature(FEATURE_PROCESS_DOCDECL, false)
+        } catch (e: XmlPullParserException) {
+            throw FeedParseException(FeedParseReason.MALFORMED_XML, "Feed 解析器不支援必要的安全設定：${e.message}")
+        }
     }
 
     private fun parseDocument(parser: XmlPullParser): ParsedFeed {
@@ -92,7 +99,6 @@ class RssParser(
         var imageUrl: String? = null
         var link: String? = null
         val episodes = mutableListOf<ParsedEpisode>()
-        val usedKeys = mutableSetOf<String>()
         val usedFingerprints = mutableSetOf<String>()
         var skipped = 0
 
@@ -133,7 +139,7 @@ class RssParser(
                             if (episodes.size >= maxItems) {
                                 throw FeedParseException(FeedParseReason.TOO_MANY_ITEMS, "Feed 集數超過 $maxItems 筆上限")
                             }
-                            val episode = parseItem(parser, usedKeys, usedFingerprints)
+                            val episode = parseItem(parser, usedFingerprints)
                             if (episode == null) skipped++ else episodes.add(episode)
                         }
 
@@ -147,13 +153,28 @@ class RssParser(
         val safeTitle = TextSanitizer.toPlainText(title, 500)
             ?: throw FeedParseException(FeedParseReason.EMPTY_TITLE, "Feed 缺少節目名稱")
 
+        // Assign identity keys only after the whole channel is known: a GUID shared by
+        // several items must not give the plain GUID key to whichever came first, or a
+        // later order reversal would attach progress to the wrong episode.
+        val guidCounts = episodes.mapNotNull { it.guid }.groupingBy { it }.eachCount()
+        val usedKeys = mutableSetOf<String>()
+        val keyedEpisodes = episodes.mapNotNull { episode ->
+            val key = if (episode.guid != null && guidCounts[episode.guid] == 1) {
+                EpisodeIdentity.guidKey(episode.guid)
+            } else {
+                EpisodeIdentity.fallbackKey(episode.audioUrl, episode.publishedAt)
+            }
+            if (usedKeys.add(key)) episode.copy(identityKey = key) else null
+        }
+        skipped += episodes.size - keyedEpisodes.size
+
         return ParsedFeed(
             title = safeTitle,
             author = TextSanitizer.toPlainText(author, 500),
             description = TextSanitizer.toPlainText(description, maxTextLength),
             imageUrl = normalizeImageUrl(imageUrl),
             link = link?.trim()?.takeIf { it.isNotEmpty() },
-            episodes = episodes,
+            episodes = keyedEpisodes,
             skippedItemCount = skipped,
         )
     }
@@ -164,7 +185,6 @@ class RssParser(
      */
     private fun parseItem(
         parser: XmlPullParser,
-        usedKeys: MutableSet<String>,
         usedFingerprints: MutableSet<String>,
     ): ParsedEpisode? {
         val itemDepth = parser.depth
@@ -175,8 +195,7 @@ class RssParser(
         var pubDate: String? = null
         var duration: String? = null
         var imageUrl: String? = null
-        var enclosureUrl: String? = null
-        var enclosureType: String? = null
+        val enclosures = mutableListOf<Pair<String?, String?>>()
 
         loop@ while (true) {
             when (val event = parser.next()) {
@@ -201,10 +220,7 @@ class RssParser(
                             if (pubDate == null) pubDate = readText(parser) else skipElement(parser)
 
                         isCore(namespace, name, "enclosure") -> {
-                            if (enclosureUrl == null) {
-                                enclosureUrl = readAttribute(parser, "url")
-                                enclosureType = readAttribute(parser, "type")
-                            }
+                            enclosures.add(readAttribute(parser, "url") to readAttribute(parser, "type"))
                             skipElement(parser)
                         }
 
@@ -229,10 +245,16 @@ class RssParser(
             }
         }
 
-        val audioUrl = enclosureUrl?.trim().orEmpty()
-        if (audioUrl.isEmpty()) return null
-        if (!isAudioEnclosure(enclosureType)) return null
-        val audioUri = parseHttpUri(audioUrl) ?: return null
+        // Pick the first usable audio candidate, not blindly the first enclosure tag:
+        // feeds sometimes list a cover image or video before the audio file.
+        val audioUri = enclosures.firstNotNullOfOrNull { (url, type) ->
+            val candidate = url?.trim().orEmpty()
+            if (candidate.isEmpty() || !isAudioEnclosure(type, candidate)) {
+                null
+            } else {
+                parseHttpUri(candidate)
+            }
+        } ?: return null
 
         val publishedAt = FeedDateParser.parse(pubDate)
 
@@ -243,18 +265,12 @@ class RssParser(
         )
         if (!usedFingerprints.add(fingerprint)) return null
 
-        val identityKey = EpisodeIdentity.resolveKey(
-            guid = guid,
-            audioUrl = audioUri.toString(),
-            publishedAt = publishedAt,
-            usedKeys = usedKeys,
-        ) ?: return null
-
         val safeTitle = TextSanitizer.toPlainText(title, 500) ?: "未命名集數"
         val safeGuid = guid?.trim()?.takeIf { it.isNotEmpty() }?.take(512)
 
         return ParsedEpisode(
-            identityKey = identityKey,
+            // Placeholder; the real key is assigned in parseChannel once GUID counts are known.
+            identityKey = "",
             guid = safeGuid,
             title = safeTitle,
             description = TextSanitizer.toPlainText(contentEncoded ?: description, maxTextLength),
@@ -308,12 +324,13 @@ class RssParser(
     private fun readAttribute(parser: XmlPullParser, name: String): String? =
         parser.getAttributeValue(null, name)?.trim()?.takeIf { it.isNotEmpty() }
 
-    /** Skips the current element; leaves the parser on its END_TAG. */
+    /** Skips the current element; leaves the parser on its END_TAG. Depth is still enforced. */
     private fun skipElement(parser: XmlPullParser) {
         val depth = parser.depth
         while (true) {
             when (parser.next()) {
                 XmlPullParser.END_DOCUMENT -> return
+                XmlPullParser.START_TAG -> checkDepth(parser.depth)
                 XmlPullParser.END_TAG -> if (parser.depth == depth) return
                 else -> Unit
             }
@@ -340,10 +357,17 @@ class RssParser(
         null
     }
 
-    private fun isAudioEnclosure(type: String?): Boolean {
-        val normalized = type?.trim()?.lowercase()
+    private fun isAudioEnclosure(type: String?, url: String): Boolean {
+        val normalized = type?.trim()?.lowercase()?.substringBefore(';')?.trim()
         if (normalized.isNullOrEmpty()) return true
-        return normalized.startsWith("audio/")
+        if (normalized.startsWith("audio/")) return true
+        // Limited tolerance: some feeds label audio as octet-stream; trust a known audio
+        // file extension in that case, but never override an explicit video/image type.
+        if (normalized == "application/octet-stream" || normalized == "binary/octet-stream") {
+            val path = url.substringBefore('?').substringBefore('#').lowercase()
+            return AUDIO_EXTENSIONS.any { path.endsWith(it) }
+        }
+        return false
     }
 
     private fun isCore(namespace: String?, name: String, expected: String): Boolean =
@@ -356,13 +380,23 @@ class RssParser(
         namespace?.equals(NS_CONTENT, ignoreCase = true) == true && name.equals(expected, ignoreCase = true)
 
     private fun containsDtdDeclaration(bytes: ByteArray): Boolean {
-        val head = String(bytes, 0, minOf(bytes.size, 64 * 1024), Charsets.ISO_8859_1).uppercase()
-        return head.contains("<!DOCTYPE") || head.contains("<!ENTITY")
+        // Scan the whole document (a DOCTYPE can hide past any fixed prefix) and honour
+        // UTF-16, whose interleaved zero bytes would evade a single-byte scan.
+        val charset = when {
+            bytes.size >= 2 && bytes[0] == 0xFF.toByte() && bytes[1] == 0xFE.toByte() -> Charsets.UTF_16LE
+            bytes.size >= 2 && bytes[0] == 0xFE.toByte() && bytes[1] == 0xFF.toByte() -> Charsets.UTF_16BE
+            bytes.size >= 2 && bytes[0] == '<'.code.toByte() && bytes[1].toInt() == 0 -> Charsets.UTF_16LE
+            bytes.size >= 2 && bytes[0].toInt() == 0 && bytes[1] == '<'.code.toByte() -> Charsets.UTF_16BE
+            else -> Charsets.ISO_8859_1
+        }
+        val text = String(bytes, charset).uppercase()
+        return text.contains("<!DOCTYPE") || text.contains("<!ENTITY")
     }
 
     private companion object {
         const val NS_ITUNES = "http://www.itunes.com/dtds/podcast-1.0.dtd"
         const val NS_CONTENT = "http://purl.org/rss/1.0/modules/content/"
         const val FEATURE_PROCESS_DOCDECL = "http://xmlpull.org/v1/doc/features.html#process-docdecl"
+        val AUDIO_EXTENSIONS = listOf(".mp3", ".m4a", ".aac", ".ogg", ".opus", ".wav", ".flac")
     }
 }

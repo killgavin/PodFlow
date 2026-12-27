@@ -27,7 +27,6 @@ class FeedFetcher(
         lastModified: String? = null,
     ): FeedFetchResult {
         val trimmed = feedUrl.trim()
-        val requestedHttp = trimmed.startsWith("http://", ignoreCase = true)
         val httpsUrl = FeedUrl.upgradeHttps(trimmed)
 
         val headers = buildMap {
@@ -35,18 +34,9 @@ class FeedFetcher(
             if (!lastModified.isNullOrBlank()) put("If-Modified-Since", lastModified)
         }
 
-        val response = try {
-            http.get(httpsUrl, headers)
-        } catch (e: PodcastException) {
-            if (requestedHttp) {
-                throw PodcastException(
-                    PodcastErrorKind.HTTP_NOT_SUPPORTED,
-                    "此來源只能透過 HTTP 取得；基於安全考量不支援明文傳輸，請改用 HTTPS RSS 網址",
-                    cause = e,
-                )
-            }
-            throw e
-        }
+        // Keep the real failure (timeout, DNS, size, TLS, ...) instead of rewriting every
+        // http:// input failure as "HTTP not supported", which hid the actual cause.
+        val response = http.get(httpsUrl, headers)
 
         if (response.code == 304) return FeedFetchResult.NotModified
 

@@ -1,14 +1,13 @@
 package com.podflow.app.download
 
 import android.content.Context
-import android.net.ConnectivityManager
-import android.net.NetworkCapabilities
 import android.net.Uri
 import androidx.media3.datasource.cache.Cache
 import androidx.media3.exoplayer.offline.Download
 import androidx.media3.exoplayer.offline.DownloadManager
 import androidx.media3.exoplayer.offline.DownloadRequest
 import androidx.media3.exoplayer.offline.DownloadService
+import androidx.media3.exoplayer.offline.Requirements
 import com.podflow.app.data.local.PodFlowDatabase
 import com.podflow.app.data.local.entity.DownloadRecordEntity
 import com.podflow.app.data.remote.PodcastErrorKind
@@ -21,7 +20,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -69,13 +67,30 @@ class DownloadRepository(
 
     fun start() {
         downloadManager.addListener(listener)
+        // Media3 enforces the network requirement continuously (pausing when the network
+        // becomes metered), instead of only checking once when a download is enqueued.
+        scope.launch {
+            settingsRepository.settings.collect { settings ->
+                downloadManager.requirements = Requirements.Builder()
+                    .setRequiredNetworkType(
+                        if (settings.allowMeteredDownloads) {
+                            Requirements.NETWORK_TYPE_ANY
+                        } else {
+                            Requirements.NETWORK_TYPE_UNMETERED
+                        },
+                    )
+                    .build()
+            }
+        }
         downloadManager.resumeDownloads()
         refresh()
     }
 
     fun refresh() {
         scope.launch {
-            val downloads = readIndex()
+            // A failed index read keeps the previous states; it must not look like
+            // "no downloads" to the UI.
+            val downloads = readIndex() ?: return@launch
             _states.value = downloads.associate { download ->
                 download.request.id to DownloadState(
                     episodeId = download.request.id,
@@ -90,17 +105,8 @@ class DownloadRepository(
     }
 
     suspend fun enqueue(episode: Episode) {
-        val allowMetered = settingsRepository.settings.first().allowMeteredDownloads
-        val network = NetworkStatus.check(context)
-        if (!network.connected) {
-            throw PodcastException(PodcastErrorKind.NETWORK, "目前沒有網路連線，無法下載")
-        }
-        if (network.metered && !allowMetered) {
-            throw PodcastException(
-                PodcastErrorKind.NETWORK,
-                "目前使用行動網路；請連接 Wi-Fi，或到設定允許行動網路下載",
-            )
-        }
+        // No one-shot network check: DownloadManager requirements queue the download until
+        // an allowed (by default unmetered) network is available.
         val available = cacheDir.usableSpace
         if (available > 0 && available < MIN_FREE_BYTES) {
             throw PodcastException(PodcastErrorKind.STORAGE, "儲存空間不足，請先清理後再下載")
@@ -139,13 +145,21 @@ class DownloadRepository(
 
     /** Reconciles Room download records with the Media3 DownloadIndex and removes orphan files. */
     suspend fun reconcile() {
-        val downloads = readIndex()
+        // If the index cannot be read, do nothing: treating failure as an empty index
+        // would delete every Room download record.
+        val downloads = readIndex() ?: return
         val indexIds = downloads.map { it.request.id }.toSet()
         val dao = database.downloadRecordDao()
 
         dao.getAll().filter { it.episodeId !in indexIds }.forEach { dao.deleteById(it.episodeId) }
 
         for (download in downloads) {
+            // Check the episode first: upserting a record for a deleted episode violates
+            // the foreign key and would abort reconciliation before the orphan is removed.
+            if (database.episodeDao().getById(download.request.id) == null) {
+                downloadManager.removeDownload(download.request.id)
+                continue
+            }
             if (dao.getById(download.request.id) == null) {
                 dao.upsert(
                     DownloadRecordEntity(
@@ -155,9 +169,6 @@ class DownloadRepository(
                     ),
                 )
             }
-            if (database.episodeDao().getById(download.request.id) == null) {
-                downloadManager.removeDownload(download.request.id)
-            }
         }
         refresh()
     }
@@ -166,7 +177,8 @@ class DownloadRepository(
 
     fun deviceFreeBytes(): Long = cacheDir.usableSpace
 
-    private fun readIndex(): List<Download> = runCatching {
+    /** Returns null when the index cannot be read; callers must not treat that as empty. */
+    private fun readIndex(): List<Download>? = runCatching {
         downloadManager.downloadIndex.getDownloads().use { cursor ->
             buildList {
                 while (cursor.moveToNext()) {
@@ -174,7 +186,7 @@ class DownloadRepository(
                 }
             }
         }
-    }.getOrDefault(emptyList())
+    }.getOrNull()
 
     private fun Int.toStatus(): DownloadStatus = when (this) {
         Download.STATE_QUEUED -> DownloadStatus.QUEUED
@@ -192,22 +204,3 @@ class DownloadRepository(
     }
 }
 
-/** Connectivity helper used to enforce the Wi-Fi-only download default. */
-object NetworkStatus {
-
-    data class Status(val connected: Boolean, val metered: Boolean)
-
-    fun check(context: Context): Status {
-        val manager = context.getSystemService(ConnectivityManager::class.java)
-            ?: return Status(connected = false, metered = true)
-        val network = manager.activeNetwork ?: return Status(connected = false, metered = true)
-        val capabilities = manager.getNetworkCapabilities(network)
-            ?: return Status(connected = false, metered = true)
-        if (!capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) {
-            return Status(connected = false, metered = true)
-        }
-        val unmetered = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) ||
-            capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
-        return Status(connected = true, metered = !unmetered)
-    }
-}

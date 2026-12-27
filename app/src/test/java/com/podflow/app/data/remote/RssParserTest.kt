@@ -113,17 +113,35 @@ class RssParserTest {
 
     @Test
     fun `duplicate guids fall back to a stable secondary key`() {
-        val feed = parser.parse(
-            TestFeeds.rss(
-                TestFeeds.item("一", guid = "same", audioUrl = "https://cdn.example.com/a.mp3") +
-                    TestFeeds.item("二", guid = "same", audioUrl = "https://cdn.example.com/b.mp3"),
-            ),
-        )
+        val itemA = TestFeeds.item("一", guid = "same", audioUrl = "https://cdn.example.com/a.mp3")
+        val itemB = TestFeeds.item("二", guid = "same", audioUrl = "https://cdn.example.com/b.mp3")
+        val feed = parser.parse(TestFeeds.rss(itemA + itemB))
+        // Same items, reversed order (as a later refresh might return them).
+        val reversed = parser.parse(TestFeeds.rss(itemB + itemA))
 
         assertEquals(2, feed.episodes.size)
-        assertTrue(feed.episodes[0].identityKey.startsWith("g:"))
-        assertTrue(feed.episodes[1].identityKey.startsWith("e:"))
+        // Neither duplicate gets the plain GUID key, so keys follow the episode, not the order.
+        assertTrue(feed.episodes.all { it.identityKey.startsWith("e:") })
         assertTrue(feed.episodes[0].identityKey != feed.episodes[1].identityKey)
+        val keyByTitle = feed.episodes.associate { it.title to it.identityKey }
+        reversed.episodes.forEach { episode ->
+            assertEquals(keyByTitle[episode.title], episode.identityKey)
+        }
+    }
+
+    @Test
+    fun `first usable audio enclosure wins over earlier non audio enclosures`() {
+        val item = """
+            <item><title>一</title><guid>g1</guid>
+            <enclosure url="https://cdn.example.com/cover.jpg" type="image/jpeg"/>
+            <enclosure url="https://cdn.example.com/ep.mp3" type="application/octet-stream"/>
+            </item>
+        """.trimIndent()
+        val feed = parser.parse(TestFeeds.rss(item))
+
+        assertEquals(1, feed.episodes.size)
+        assertEquals("https://cdn.example.com/ep.mp3", feed.episodes[0].audioUrl)
+        assertEquals(0, feed.skippedItemCount)
     }
 
     @Test

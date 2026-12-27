@@ -79,6 +79,31 @@ class FeedMergePlannerTest {
     }
 
     @Test
+    fun `duplicate guid reorder keeps legacy rows aligned`() {
+        // Stored before the fix: first duplicate holds the plain GUID key, second the fallback.
+        // After the fix both parse with fallback keys, in reversed order.
+        val plan = FeedMergePlanner.plan(
+            existing = listOf(
+                existing("row-a", "g:shared", title = "A", audioUrl = "https://cdn.example.com/a.mp3")
+                    .copy(guid = "shared"),
+                existing("row-b", "e:b", title = "B", audioUrl = "https://cdn.example.com/b.mp3")
+                    .copy(guid = "shared"),
+            ),
+            parsed = listOf(
+                parsed("e:b", title = "B2", guid = "shared", audioUrl = "https://cdn.example.com/b.mp3"),
+                parsed("e:a", title = "A2", guid = "shared", audioUrl = "https://cdn.example.com/a.mp3"),
+            ),
+        )
+
+        assertTrue(plan.inserts.isEmpty())
+        assertEquals(2, plan.updates.size)
+        assertEquals("row-b", plan.updates[0].id)
+        assertEquals("B2", plan.updates[0].title)
+        assertEquals("row-a", plan.updates[1].id)
+        assertEquals("A2", plan.updates[1].title)
+    }
+
+    @Test
     fun `changed guid creates a new row instead of overwriting progress`() {
         val plan = FeedMergePlanner.plan(
             existing = listOf(existing("old", "old-key")),

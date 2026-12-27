@@ -14,10 +14,14 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.Executors
 
 /**
  * The only owner of the ExoPlayer instance and the MediaSession.
@@ -29,7 +33,12 @@ import kotlinx.coroutines.launch
 class PlaybackService : MediaSessionService() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val saveScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    // All progress writes run on one thread in submission order, so an older position can
+    // never overwrite a newer one (or the completed flag) through IO-dispatcher reordering.
+    private val saveDispatcher = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+    private val saveScope = CoroutineScope(SupervisorJob() + saveDispatcher)
+    private var lastSaveJob: Job? = null
     private lateinit var player: ExoPlayer
     private var mediaSession: MediaSession? = null
     private var periodicSaveJob: Job? = null
@@ -58,7 +67,7 @@ class PlaybackService : MediaSessionService() {
                 if (isPlaying) {
                     startPeriodicSave()
                     trackedEpisodeId?.let { id ->
-                        saveScope.launch { container.playbackRepository.markStarted(id) }
+                        enqueueSave { container.playbackRepository.markStarted(id) }
                     }
                 } else {
                     saveTrackedPosition()
@@ -77,7 +86,9 @@ class PlaybackService : MediaSessionService() {
                     savePosition(previousId, trackedPositionMs)
                 }
                 trackedEpisodeId = mediaItem?.mediaId
-                trackedPositionMs = 0L
+                // The new episode starts at its resume position, not at zero; recording 0
+                // here could overwrite that resume point if the user pauses immediately.
+                trackedPositionMs = player.currentPosition.coerceAtLeast(0)
             }
         })
 
@@ -98,6 +109,10 @@ class PlaybackService : MediaSessionService() {
     override fun onDestroy() {
         saveTrackedPosition()
         scope.cancel()
+        // Wait (briefly) for the final progress write instead of cancelling it away.
+        runBlocking { withTimeoutOrNull(2_000) { lastSaveJob?.join() } }
+        saveScope.cancel()
+        saveDispatcher.close()
         mediaSession?.run {
             player.release()
             release()
@@ -132,18 +147,28 @@ class PlaybackService : MediaSessionService() {
 
     private fun saveTrackedPosition() {
         val episodeId = trackedEpisodeId ?: return
-        savePosition(episodeId, trackedPositionMs)
+        // Prefer the player's live position over the once-per-second tracker snapshot.
+        val position = if (player.currentMediaItem?.mediaId == episodeId) {
+            player.currentPosition.coerceAtLeast(0)
+        } else {
+            trackedPositionMs
+        }
+        savePosition(episodeId, position)
     }
 
     private fun savePosition(episodeId: String, positionMs: Long) {
         val repository = (application as PodFlowApplication).container.playbackRepository
-        saveScope.launch { repository.savePosition(episodeId, positionMs) }
+        enqueueSave { repository.savePosition(episodeId, positionMs) }
     }
 
     private fun saveCompleted() {
         val episodeId = trackedEpisodeId ?: return
         val duration = player.duration.takeIf { it > 0 } ?: trackedPositionMs
         val repository = (application as PodFlowApplication).container.playbackRepository
-        saveScope.launch { repository.markCompleted(episodeId, duration) }
+        enqueueSave { repository.markCompleted(episodeId, duration) }
+    }
+
+    private fun enqueueSave(block: suspend () -> Unit) {
+        lastSaveJob = saveScope.launch { block() }
     }
 }

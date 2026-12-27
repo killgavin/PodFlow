@@ -2,6 +2,9 @@ package com.podflow.app.data.remote
 
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -19,6 +22,28 @@ class SafeHttpClientTest {
         val error = runCatching { client.get("http://example.com/feed.xml") }
             .exceptionOrNull() as PodcastException
         assertEquals(PodcastErrorKind.HTTP_NOT_SUPPORTED, error.kind)
+    }
+
+    @Test
+    fun `304 without location is not treated as redirect`() = runBlocking {
+        // Real SafeHttpClient over an OkHttp interceptor: no socket, but the production
+        // status-code handling runs (the old fake-transport tests never exercised it).
+        val okHttp = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                Response.Builder()
+                    .request(chain.request())
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(304)
+                    .message("Not Modified")
+                    .header("ETag", "\"abc\"")
+                    .body("".toResponseBody(null))
+                    .build()
+            }
+            .build()
+        val response = SafeHttpClient(okHttp).get("https://example.com/feed.xml")
+        assertEquals(304, response.code)
+        assertEquals(null, response.body)
+        assertEquals("\"abc\"", response.etag)
     }
 
     @Test

@@ -106,6 +106,18 @@ class FeedFetcherTest {
     }
 
     @Test
+    fun `http input failure keeps the real cause`() = runTest {
+        val transport = FakeHttpTransport { _, _ ->
+            throw PodcastException(PodcastErrorKind.TIMEOUT, "連線逾時")
+        }
+        val error = runCatching {
+            FeedFetcher(transport, parser).fetch("http://example.com/feed.xml")
+        }.exceptionOrNull() as PodcastException
+
+        assertEquals(PodcastErrorKind.TIMEOUT, error.kind)
+    }
+
+    @Test
     fun `https error is not rewritten as http unsupported`() = runTest {
         val transport = FakeHttpTransport { _, _ ->
             throw PodcastException(PodcastErrorKind.NETWORK, "網路錯誤")

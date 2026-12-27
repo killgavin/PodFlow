@@ -49,14 +49,28 @@ class AddFeedViewModel(private val container: AppContainer) : ViewModel() {
                         it.copy(
                             isSubmitting = false,
                             input = "",
-                            successMessage = "已訂閱「${result.title}」，共 ${result.episodeCount} 集",
+                            successMessage = buildString {
+                                append("已訂閱「${result.title}」，共 ${result.episodeCount} 集")
+                                if (result.episodeCount == 0) append("；目前沒有可播放的集數")
+                                if (result.skippedItemCount > 0) {
+                                    append("；另有 ${result.skippedItemCount} 集因缺少可用音訊被略過")
+                                }
+                            },
                             subscribedPodcastId = result.podcastId,
                         )
                     }
                     is SubscriptionResult.AlreadySubscribed -> _state.update {
                         it.copy(
                             isSubmitting = false,
-                            successMessage = "「${result.title}」已在訂閱清單中",
+                            successMessage = buildString {
+                                append("「${result.title}」已在訂閱清單中")
+                                if (result.episodeCount == 0 && result.skippedItemCount > 0) {
+                                    append("；目前沒有可播放的集數")
+                                }
+                                if (result.skippedItemCount > 0) {
+                                    append("；另有 ${result.skippedItemCount} 集因缺少可用音訊被略過")
+                                }
+                            },
                             subscribedPodcastId = result.podcastId,
                         )
                     }

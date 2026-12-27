@@ -42,7 +42,19 @@ class PodcastDetailViewModel(
             try {
                 when (val result = repository.refresh(podcastId)) {
                     is com.podflow.app.data.repository.RefreshResult.Updated ->
-                        _message.value = if (result.newEpisodes > 0) "新增 ${result.newEpisodes} 集" else "已是最新內容"
+                        _message.value = buildString {
+                            append(
+                                if (result.newEpisodes > 0) {
+                                    "新增 ${result.newEpisodes} 集"
+                                } else {
+                                    "已是最新內容"
+                                },
+                            )
+                            if (result.totalEpisodes == 0) append("；目前沒有可播放的集數")
+                            if (result.skippedItemCount > 0) {
+                                append("；另有 ${result.skippedItemCount} 集因缺少可用音訊被略過")
+                            }
+                        }
                     is com.podflow.app.data.repository.RefreshResult.NotModified ->
                         _message.value = "已是最新內容"
                 }

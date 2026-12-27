@@ -96,7 +96,7 @@ class AppContainer(context: Context) {
         cacheDir = mediaDirectory,
     )
 
-    val playbackConnection = PlaybackConnection(appContext)
+    val playbackConnection = PlaybackConnection(appContext, settingsRepository)
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val initialRefreshClaimed = java.util.concurrent.atomic.AtomicBoolean(false)
