@@ -58,6 +58,7 @@ object TestFeeds {
         append("</item>")
     }
 
+    // Multiline items can reduce the common indent. Keep the XML declaration at byte zero.
     fun rss(
         items: String,
         title: String = "測試節目",
@@ -74,5 +75,5 @@ object TestFeeds {
             $items
           </channel>
         </rss>
-    """.trimIndent()
+    """.trimIndent().trimStart()
 }

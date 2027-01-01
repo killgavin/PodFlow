@@ -255,15 +255,40 @@ class SubscriptionRepositoryTest {
         assertTrue(first is SubscriptionResult.Subscribed)
         first as SubscriptionResult.Subscribed
 
-        // Same Apple id now resolves to a different feed: the alias belongs to another podcast.
+        val episode = db.episodeDao().getByPodcast(first.podcastId).single()
+        db.episodeDao().updatePosition(episode.id, 42_000L, fixedNow)
+        val original = db.podcastDao().getById(first.podcastId)
+        val aliases = db.aliasDao().listByPodcast(first.podcastId).toSet()
+
+        // A new feed with different metadata must leave the original subscription intact.
         appleFeedUrl = "https://other.example.com/feed.xml"
+        feedBody = TestFeeds.rss(TestFeeds.item("另一集", guid = "ep-2"), title = "其他節目")
 
         val error = runCatching {
             repository.subscribe("https://podcasts.apple.com/tw/podcast/b/id123")
         }.exceptionOrNull()
 
+        assertTrue("Expected a feed conflict, got $error", error is PodcastException)
         assertEquals(PodcastErrorKind.FEED_CONFLICT, (error as PodcastException).kind)
+        assertEquals(original, db.podcastDao().getAll().single())
+        assertEquals(aliases, db.aliasDao().listByPodcast(first.podcastId).toSet())
+        val stored = db.episodeDao().getByPodcast(first.podcastId).single()
+        assertEquals(episode.id, stored.id)
+        assertEquals(42_000L, stored.playbackPositionMs)
+    }
+
+    @Test
+    fun `known apple id accepts a new feed that redirects to the original`() = runTest {
+        val appleUrl = "https://podcasts.apple.com/tw/podcast/a/id123"
+        val first = repository.subscribe(appleUrl) as SubscriptionResult.Subscribed
+        finalUrlOverride = appleFeedUrl
+        appleFeedUrl = "https://example.com/moved.xml"
+
+        val second = repository.subscribe(appleUrl) as SubscriptionResult.AlreadySubscribed
+
+        assertEquals(first.podcastId, second.podcastId)
         assertEquals(1, db.podcastDao().getAll().size)
-        assertEquals(1, db.episodeDao().getByPodcast(first.podcastId).size)
+        val alias = db.aliasDao().find(SubscriptionRepository.TYPE_FEED_URL, appleFeedUrl)
+        assertEquals(first.podcastId, alias?.podcastId)
     }
 }

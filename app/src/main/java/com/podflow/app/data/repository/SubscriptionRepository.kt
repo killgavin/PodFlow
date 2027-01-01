@@ -106,75 +106,38 @@ class SubscriptionRepository(
         val canonical = FeedUrl.canonicalize(feedUrl)
             ?: throw PodcastException(PodcastErrorKind.INVALID_URL, "無法辨識 Feed 網址")
 
-        val canonicalMatch = podcastDao.getByCanonical(canonical)
-        val appleAliasPodcast = appleId?.let { findPodcastByAlias(TYPE_APPLE_COLLECTION_ID, it) }
-        // The entered URL may already be recorded as a redirect alias of an existing
-        // subscription even when it is not that subscription's canonical URL.
-        val feedAliasPodcast = findPodcastByAlias(TYPE_FEED_URL, canonical)
-
-        val knownIds = listOfNotNull(canonicalMatch?.id, appleAliasPodcast?.id, feedAliasPodcast?.id)
-        if (knownIds.distinct().size > 1) {
-            throw conflict()
+        // A canonical match needs no fetch. Check alias ownership under the same lock as the write.
+        val subscribed = db.withTransaction {
+            val existing = podcastDao.getByCanonical(canonical) ?: return@withTransaction null
+            checkAppleOwner(appleId, existing)
+            addAliasIfFree(existing.id, TYPE_APPLE_COLLECTION_ID, appleId)
+            addAliasIfFree(existing.id, TYPE_FEED_URL, canonical)
+            SubscriptionResult.AlreadySubscribed(existing.id, existing.title)
         }
+        if (subscribed != null) return subscribed
 
-        // Same canonical URL: the subscription already exists, only record the new alias.
-        if (canonicalMatch != null) {
-            db.withTransaction {
-                addAliasIfFree(canonicalMatch.id, TYPE_APPLE_COLLECTION_ID, appleId)
-                addAliasIfFree(canonicalMatch.id, TYPE_FEED_URL, canonical)
-            }
-            return SubscriptionResult.AlreadySubscribed(canonicalMatch.id, canonicalMatch.title)
-        }
-
-        // Known Apple show or known feed alias: verify through the redirect chain before merging.
-        val knownPodcast = appleAliasPodcast ?: feedAliasPodcast
-        if (knownPodcast != null) {
-            val fetched = fetchForSubscription(feedUrl)
-            val finalCanonical = FeedUrl.canonicalize(fetched.finalUrl)
-            val finalOwner = finalCanonical?.let { final ->
-                podcastDao.getByCanonical(final) ?: findPodcastByAlias(TYPE_FEED_URL, final)
-            }
-            if (finalCanonical == null || (finalOwner != null && finalOwner.id != knownPodcast.id)) {
-                throw conflict()
-            }
-            mergeFetched(knownPodcast, fetched, appleId, canonical)
-            return SubscriptionResult.AlreadySubscribed(
-                knownPodcast.id,
-                fetched.feed.title,
-                fetched.feed.episodes.size,
-                fetched.feed.skippedItemCount,
-            )
-        }
-
-        // New subscription: fetch first, then write everything in one transaction.
         val fetched = fetchForSubscription(feedUrl)
+        val finalCanonical = FeedUrl.canonicalize(fetched.finalUrl) ?: throw conflict()
         var resultPodcastId = ""
         var resultTitle = fetched.feed.title
         var insertedEpisodes = 0
         var alreadySubscribed = false
 
         db.withTransaction {
-            // Re-check inside the transaction, including where the redirect chain landed:
-            // adding C that redirects to an already-subscribed B must merge into B, not
-            // create a second subscription with split playback progress.
-            val finalCanonical = FeedUrl.canonicalize(fetched.finalUrl)
-            val existing = podcastDao.getByCanonical(canonical)
-                ?: findPodcastByAlias(TYPE_FEED_URL, canonical)
-                ?: finalCanonical?.let { podcastDao.getByCanonical(it) }
-                ?: finalCanonical?.let { findPodcastByAlias(TYPE_FEED_URL, it) }
+            // Resolve both URLs after the fetch because another subscription may have committed.
+            val requested = findFeedOwner(canonical)
+            val destination = if (finalCanonical == canonical) requested else findFeedOwner(finalCanonical)
+            if (requested != null && destination != null && requested.id != destination.id) throw conflict()
+
+            val existing = requested ?: destination
+            checkAppleOwner(appleId, existing)
             if (existing != null) {
-                val appleOwner = appleId?.let { findPodcastByAlias(TYPE_APPLE_COLLECTION_ID, it) }
-                if (appleOwner != null && appleOwner.id != existing.id) throw conflict()
                 mergeFetchedInTransaction(existing, fetched, appleId, canonical)
                 resultPodcastId = existing.id
                 resultTitle = fetched.feed.title
                 alreadySubscribed = true
                 return@withTransaction
             }
-            if (appleId != null && aliasDao.find(TYPE_APPLE_COLLECTION_ID, appleId) != null) {
-                throw conflict()
-            }
-
             val now = clock()
             val podcast = PodcastEntity(
                 id = idGenerator(),
@@ -315,13 +278,14 @@ class SubscriptionRepository(
     private suspend fun findPodcastByAlias(type: String, value: String): PodcastEntity? =
         aliasDao.find(type, value)?.let { podcastDao.getById(it.podcastId) }
 
-    private suspend fun mergeFetched(
-        existing: PodcastEntity,
-        fetched: FeedFetchResult.Success,
-        appleId: String?,
-        canonical: String,
-    ) {
-        db.withTransaction { mergeFetchedInTransaction(existing, fetched, appleId, canonical) }
+    private suspend fun findFeedOwner(canonical: String): PodcastEntity? =
+        podcastDao.getByCanonical(canonical) ?: findPodcastByAlias(TYPE_FEED_URL, canonical)
+
+    /** An Apple ID alone cannot establish that a previously unseen feed belongs to the same show. */
+    private suspend fun checkAppleOwner(appleId: String?, feedOwner: PodcastEntity?) {
+        if (appleId == null) return
+        val appleOwner = aliasDao.find(TYPE_APPLE_COLLECTION_ID, appleId) ?: return
+        if (appleOwner.podcastId != feedOwner?.id) throw conflict()
     }
 
     /** Caller must already hold a Room transaction. */

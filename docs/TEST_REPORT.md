@@ -165,3 +165,12 @@ Robolectric 以 `@Config(sdk = [34])` + in-memory Room 執行；SDK jar 由 Grad
   依指示未自行下載工具鏈。`./gradlew :app:testDebugUnitTest`：**NOT RUN**。
 - 實機驗證（背景播放、通知、下載 requirements 切換、OPML 檔案選擇器）：**NOT RUN**，
   待 Gavin 在 Windows/Android 環境建置與實測後補記，不得以本節視為 PASS。
+
+## 9. RSS 與 Apple 訂閱回歸驗證（2027-01-02）
+
+Codex 在 Windows、JDK 17、Android SDK 36 執行，Room 測試使用 Robolectric API 34。
+
+- T03、T18、A08、B07 **PASS**。執行 `./gradlew.bat :app:testDebugUnitTest :app:assembleDebug`，78 項通過、2 項網路測試略過，Debug APK 建置成功。
+- `./gradlew.bat :app:testDebugUnitTest "-Dpodflow.networkTests=true"` **PASS**，80 項通過、0 失敗、0 略過，包含 Apple Lookup 與 NPR RSS。報告位於 `Build/app/reports/tests/testDebugUnitTest/index.html`。
+- `& "$env:ANDROID_HOME/build-tools/36.0.0/apksigner.bat" verify --verbose Build/app/outputs/apk/debug/app-debug.apk` **PASS**，v2 簽章有效。
+- 實機安裝與啟動 **NOT RUN**。ADB 無連線裝置，連接 Android 裝置後可依 README 驗證。
