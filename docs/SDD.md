@@ -344,3 +344,10 @@ android-podcast/
   略過集數與 0 集提示回饋 UI；enclosure 挑第一個有效音訊候選。
 - 未做（第二批或待決）：相對網址補全、http enclosure 安全升級、文件整併、簽章金鑰、
   純 HTTP 例外、私有 IP 檢查去留。
+
+## 2027-01-02 訂閱來源驗證
+
+已知 Apple ID 的 Lookup 回傳新 RSS 網址時，輸入網址或重導向終點須能以
+canonical URL 或 Feed 別名對應原節目。若兩者皆未知或指向其他節目，
+回報 `FEED_CONFLICT`，保留原節目、集數、播放進度與別名。寫入前在同一筆
+Room 交易內重新核對來源，避免並行訂閱造成誤合併。

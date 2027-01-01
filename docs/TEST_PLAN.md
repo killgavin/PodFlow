@@ -65,3 +65,10 @@ PASS=已執行且符合預期；FAIL=已執行且不符；BLOCKED=環境或依�
 | B10 | 取消訂閱、取消下載、磁碟不足 | DownloadIndex 與快取對帳、無孤兒檔案 |
 
 每個 Gate 使用 `PASS / FAIL / BLOCKED / NOT RUN`，並記錄裝置、SDK、指令、日誌位置、時間與責任人；沒有證據不得填 PASS。
+
+## RSS 與 Apple 訂閱回歸測試
+
+執行 `./gradlew.bat :app:testDebugUnitTest`。
+
+- T03、T18（RssParserTest）多行 item 的 XML 宣告須從首字元開始，略過封面後選第一個有效音訊，無效 XML 仍須拒絕。
+- A08、B07（SubscriptionRepositoryTest）同 Apple ID 改指未知 Feed 時回報 `FEED_CONFLICT`，節目、進度、集數和別名維持原值。新網址重導向至原 Feed 時只保留一筆訂閱並記錄新別名。
