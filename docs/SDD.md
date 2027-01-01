@@ -351,3 +351,10 @@ android-podcast/
 canonical URL 或 Feed 別名對應原節目。若兩者皆未知或指向其他節目，
 回報 `FEED_CONFLICT`，保留原節目、集數、播放進度與別名。寫入前在同一筆
 Room 交易內重新核對來源，避免並行訂閱造成誤合併。
+
+## 個人簽署版發布
+
+沿用 fix/roundtable-batch1 的手動更新功能。GitHub Actions 在 main 推送或手動執行時，
+先檢查四個簽章 Secrets，再執行單元測試、建置簽署 APK，最後發布
+PodFlow-v1.0.<run_number>.apk。標籤尾碼須等於 versionCode。缺少簽章資料或測試失敗時停止發布。
+金鑰與密碼只存於本機及 GitHub Secrets，備份須可用同一別名讀取。

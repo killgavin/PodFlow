@@ -69,3 +69,5 @@
 
 Gate 結論：G0 PASS、G1 PASS、G2 NOT RUN（缺實機）、G3 NOT RUN（缺實機）、G4 PASS（建置/文件；
 不得宣稱完整驗收）。詳細矩陣見 `docs/TEST_REPORT.md`。
+
+個人發布設定進行中。依序驗證簽章備份、設定 Secrets、提交 workflow、追蹤首次發布。

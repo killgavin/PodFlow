@@ -10,6 +10,9 @@ PASS=已執行且符合預期；FAIL=已執行且不符；BLOCKED=環境或依�
 | T02 | integration | 重複 Feed URL | 不重複訂閱 |
 | T03 | unit | 惡意 DTD、無效 XML、超大 Feed | 安全拒絕且不閃退 |
 | T04 | integration | 更新時網路斷線 | 舊資料與播放進度保留 |
+| R01 | signing | 用 keytool -list -alias podflow 驗證原檔及備份，核對憑證 SHA-256 |
+| R02 | CI | 核對 Actions Secrets 名稱及 git ls-files -s gradlew 的 100755 權限，執行 workflow 並檢查測試與建置結果 |
+| R03 | release | 核對最新 Release 的標籤與 APK 檔名，以 apksigner verify --print-certs 比對 R01 憑證 |
 | T05 | unit | GUID 缺漏、重複、變更 | 穩定去重，避免錯誤合併 |
 | T06 | device | 鎖屏、切 App、返回 | 播放不中斷，畫面狀態一致 |
 | T07 | device | 藍牙／耳機媒體按鍵、拔除 | 正確暫停／恢復及音訊焦點 |
