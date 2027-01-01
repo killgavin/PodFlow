@@ -48,6 +48,7 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val storage by viewModel.storage.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
+    val updateState by viewModel.updateState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -226,6 +227,81 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    when (val state = updateState) {
+                        is SettingsViewModel.UpdateState.Idle -> {
+                            OutlinedButton(onClick = viewModel::checkForUpdate) {
+                                Text(stringResource(R.string.settings_update_check))
+                            }
+                        }
+                        is SettingsViewModel.UpdateState.Checking -> {
+                            Text(
+                                text = stringResource(R.string.settings_update_checking),
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        }
+                        is SettingsViewModel.UpdateState.UpToDate -> {
+                            Text(
+                                text = stringResource(R.string.settings_update_latest),
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            OutlinedButton(onClick = viewModel::checkForUpdate) {
+                                Text(stringResource(R.string.settings_update_check))
+                            }
+                        }
+                        is SettingsViewModel.UpdateState.Available -> {
+                            Text(
+                                text = stringResource(
+                                    R.string.settings_update_available,
+                                    state.info.versionName,
+                                ),
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            OutlinedButton(onClick = viewModel::downloadUpdate) {
+                                Text(stringResource(R.string.settings_update_download))
+                            }
+                        }
+                        is SettingsViewModel.UpdateState.Downloading -> {
+                            Text(
+                                text = stringResource(R.string.settings_update_downloading),
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        }
+                        is SettingsViewModel.UpdateState.ReadyToInstall -> {
+                            if (!viewModel.canInstallPackages()) {
+                                Text(
+                                    text = stringResource(R.string.settings_update_permission),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Spacer(Modifier.height(8.dp))
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    val intent = if (viewModel.canInstallPackages()) {
+                                        viewModel.installIntent(state.apkPath)
+                                    } else {
+                                        viewModel.installPermissionSettingsIntent()
+                                    }
+                                    context.startActivity(intent)
+                                },
+                            ) {
+                                Text(stringResource(R.string.settings_update_install))
+                            }
+                        }
+                        is SettingsViewModel.UpdateState.Failed -> {
+                            Text(
+                                text = state.message,
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            OutlinedButton(onClick = viewModel::checkForUpdate) {
+                                Text(stringResource(R.string.settings_update_check))
+                            }
+                        }
                     }
                     Spacer(Modifier.height(12.dp))
                     HorizontalDivider()

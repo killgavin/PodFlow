@@ -98,6 +98,8 @@ class AppContainer(context: Context) {
 
     val playbackConnection = PlaybackConnection(appContext, settingsRepository)
 
+    val updateManager = com.podflow.app.update.UpdateManager(appContext)
+
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val initialRefreshClaimed = java.util.concurrent.atomic.AtomicBoolean(false)
 

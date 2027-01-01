@@ -15,14 +15,37 @@ android {
         applicationId = "com.podflow.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        // CI passes the workflow run number so versionCode only ever increases
+        // (the in-app update check compares it against the latest Release tag).
+        versionCode = System.getenv("PODFLOW_VERSION_CODE")?.toIntOrNull() ?: 1
+        versionName = System.getenv("PODFLOW_VERSION_NAME") ?: "1.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    // Fixed sideload signing, supplied only through environment variables (CI
+    // secrets). Without them the release build stays unsigned, as before, so a
+    // plain local build never fails for lack of a keystore.
+    val keystorePath = System.getenv("PODFLOW_KEYSTORE_PATH")
+    val keystorePassword = System.getenv("PODFLOW_KEYSTORE_PASSWORD")
+    val keyAlias = System.getenv("PODFLOW_KEY_ALIAS")
+    val keyPassword = System.getenv("PODFLOW_KEY_PASSWORD")
+    signingConfigs {
+        if (!keystorePath.isNullOrBlank() && !keystorePassword.isNullOrBlank() &&
+            !keyAlias.isNullOrBlank() && !keyPassword.isNullOrBlank()
+        ) {
+            create("release") {
+                storeFile = file(keystorePath)
+                storePassword = keystorePassword
+                this.keyAlias = keyAlias
+                this.keyPassword = keyPassword
+            }
+        }
+    }
+
     buildTypes {
         release {
+            signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),

@@ -103,6 +103,15 @@
     <string name="settings_privacy_body">PodFlow 不需要帳號、不含追蹤或廣告 SDK，訂閱、播放進度與設定只保存在本機。</string>
     <string name="settings_seconds">%1$d 秒</string>
 
+    <string name="settings_update_check">檢查更新</string>
+    <string name="settings_update_checking">正在檢查更新…</string>
+    <string name="settings_update_latest">已是最新版本</string>
+    <string name="settings_update_available">有新版本 %1$s 可用</string>
+    <string name="settings_update_download">下載更新</string>
+    <string name="settings_update_downloading">正在下載更新…</string>
+    <string name="settings_update_install">安裝更新</string>
+    <string name="settings_update_permission">需要先允許 PodFlow 安裝應用程式，點「安裝更新」前往設定開啟後再回來。</string>
+
     <!-- Playback notification channel -->
     <string name="playback_channel_name">播放控制</string>
 </resources>

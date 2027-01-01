@@ -66,6 +66,56 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
     suspend fun buildOpmlExport(): String =
         com.podflow.app.data.remote.Opml.build(container.subscriptionRepository.listFeedUrls())
 
+    /** Self-update state shown in the About section; failures become a readable message. */
+    sealed interface UpdateState {
+        data object Idle : UpdateState
+        data object Checking : UpdateState
+        data object UpToDate : UpdateState
+        data class Available(val info: com.podflow.app.update.UpdateInfo) : UpdateState
+        data object Downloading : UpdateState
+        data class ReadyToInstall(val apkPath: String) : UpdateState
+        data class Failed(val message: String) : UpdateState
+    }
+
+    private val _updateState = MutableStateFlow<UpdateState>(UpdateState.Idle)
+    val updateState: StateFlow<UpdateState> = _updateState.asStateFlow()
+
+    fun checkForUpdate() {
+        if (_updateState.value is UpdateState.Checking ||
+            _updateState.value is UpdateState.Downloading
+        ) return
+        _updateState.value = UpdateState.Checking
+        viewModelScope.launch {
+            _updateState.value = try {
+                val info = container.updateManager.checkForUpdate()
+                if (info == null) UpdateState.UpToDate else UpdateState.Available(info)
+            } catch (e: Exception) {
+                UpdateState.Failed("檢查更新失敗：${e.message ?: "網路錯誤"}")
+            }
+        }
+    }
+
+    fun downloadUpdate() {
+        val info = (_updateState.value as? UpdateState.Available)?.info ?: return
+        _updateState.value = UpdateState.Downloading
+        viewModelScope.launch {
+            _updateState.value = try {
+                val apk = container.updateManager.downloadApk(info)
+                UpdateState.ReadyToInstall(apk.absolutePath)
+            } catch (e: Exception) {
+                UpdateState.Failed("下載更新失敗：${e.message ?: "網路錯誤"}")
+            }
+        }
+    }
+
+    fun canInstallPackages(): Boolean = container.updateManager.canInstallPackages()
+
+    fun installIntent(apkPath: String): android.content.Intent =
+        container.updateManager.installIntent(java.io.File(apkPath))
+
+    fun installPermissionSettingsIntent(): android.content.Intent =
+        container.updateManager.installPermissionSettingsIntent()
+
     fun importOpml(text: String) {
         viewModelScope.launch {
             try {
