@@ -20,7 +20,7 @@
 ## 需求
 
 - Android 8.0（API 26）以上
-- 建置：JDK 17+（本專案以 JDK 21 驗證）、Android SDK Platform 36、Build-Tools 36.0.0、Gradle Wrapper 8.14.6
+- 建置：JDK 17（本機與 GitHub Actions 已驗證）、Android SDK Platform 36、Build-Tools 36.0.0、Gradle Wrapper 8.14.6
 - 版本鎖定：AGP 8.13.2、Kotlin 2.3.21、Compose BOM 2026.06.01、Room 2.8.5、Media3 1.11.1
 
 ## 建置

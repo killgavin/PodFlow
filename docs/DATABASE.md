@@ -59,7 +59,7 @@ DataStore Preferences：`playback_speed`（1.0）、`seek_back_seconds`（15）�
 
 ## Apple URL 別名與遷移（v1.0 修訂 A）
 - 新增 `podcast_source_aliases`：`id TEXT PK(UUID)`、`podcast_id TEXT NOT NULL FK podcasts(id) ON DELETE CASCADE`、`source_type TEXT NOT NULL`（`APPLE_COLLECTION_ID` / `FEED_URL`）、`source_value TEXT NOT NULL`、`created_at INTEGER NOT NULL`；UNIQUE(source_type,source_value)，index(podcast_id)。
-- 正式初始 Room schema version=1，包含 podcast_source_aliases；專案尚未發布，無須建立虛構 v1→v2 migration。若存在僅供開發的測試資料庫，可明確確認後重建；正式發版後任何 Schema 變更均需非破壞性 Migration 與測試。
+- 首個正式版本 v1.0.1 使用 Room schema version=1，已包含 podcast_source_aliases。後續 Schema 變更均需非破壞性 Migration 與測試。僅供開發的測試資料庫可在明確確認後重建。
 - Apple ID 儲存為十進位字串（避免溢位/格式誤判）；feed alias 儲存正規化 URL。若別名衝突且指向不同 podcast，交易回滾並回報衝突，不得自動合併。
 
 ## RevB 資料一致性規範

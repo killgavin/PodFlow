@@ -121,7 +121,7 @@ Robolectric 以 `@Config(sdk = [34])` + in-memory Room 執行；SDK jar 由 Grad
 ## 5. 已知落差／風險
 
 1. 所有 device 級測試未執行，不得視為已驗證。
-2. Release APK 未簽章，無法安裝（`docs/PENDING_DECISIONS.md` 第 2 項）；請使用 debug APK。
+2. 當時的 Release APK 未簽章，僅能安裝 debug APK。正式簽章版見第 10 節。
 3. 重導向鏈（302 → 私有位址）未以 HTTPS 測試伺服器端到端模擬；每一跳的檢查邏輯已實作。
 4. Apple Lookup 地區差異未逐一驗證；失敗時提供 RSS 手動輸入。
 5. 播放器/下載的執行期行為（MediaController 執行緒、下載前景服務）僅通過編譯與靜態檢查。
@@ -137,7 +137,7 @@ Robolectric 以 `@Config(sdk = [34])` + in-memory Room 執行；SDK jar 由 Grad
 - Room schema v1 已匯出：`app/schemas/com.podflow.app.data.local.PodFlowDatabase/1.json`（10,997 bytes）。
 - 上表路徑為 2026-10-31 的實際位置；`E:\PodFlowBuild` 已停用，現行輸出路徑為
   `Build\app\outputs\apk\...`（`build.gradle.kts` 統一設定，ADR-025）。
-- Release APK 未簽章，無法直接安裝；需要正式 keystore（見 `docs/PENDING_DECISIONS.md`）。
+- 當時的 Release APK 未簽章，無法直接安裝。現行簽章流程見 `docs/RELEASE_CHECKLIST.md`。
 - Debug APK 簽章驗證（`apksigner verify --print-certs`）：PASS，簽署者 `CN=Android Debug`，
   憑證 SHA-256 `9FE7CA0387C36BBAEA86398DC3F29CC6DCF0BDC55F36253F66213D256E872E10`。
 - Release APK 簽章驗證：`DOES NOT VERIFY`（預期，未簽章）。
@@ -189,9 +189,9 @@ Codex 在 Windows、JDK 17、Android SDK 36 執行，Room 測試使用 Robolectr
 
 ## 10. 正式發布與實機驗證（2027-01-02，取代上方 NOT RUN 狀態）
 
-上方各節的 NOT RUN 為當時環境紀錄，保留作歷史；現況以本節為準。
+上方各節為歷史紀錄。本節更新發布與實機冒煙結果，未逐項驗證的測試沿用原狀態。
 
-- 單元測試：78 項通過、2 項網路測試略過；開網路測試 80 項全過（Windows、JDK 17）。
+- 單元測試：78 項通過、2 項網路測試略過（Windows、JDK 17）。第 8 節另記錄啟用網路測試時 80 項全過。
 - GitHub Actions 首次執行因 Maven Central HTTP 429 中斷，重跑同一 run 後
   測試、簽署建置、發布均成功，Release v1.0.1 發布（versionCode 1）。
 - Release APK 已下載驗證：SHA-256 與 GitHub 紀錄一致、簽章有效、

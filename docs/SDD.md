@@ -315,7 +315,7 @@ android-podcast/
 
 ## RevB 開發基準補充（2026-10-23）
 此節優先於本文舊版相牴觸敘述；完整細節以 `ARCHITECTURE.md`、`DATABASE.md`、`TEST_PLAN.md`、`DECISIONS.md` 為準。
-1. 正式初始 Room Schema v1 直接包含 Apple/RSS 來源別名；尚未發版不執行 v1→v2 migration。
+1. 首個正式版本的 Room Schema v1 已包含 Apple/RSS 來源別名。後續 Schema 變更須提供非破壞性 Migration 與測試。
 2. MVP 只保證 HTTPS RSS；HTTP 來源先嘗試 HTTPS 升級，失敗須提示使用者，禁止全域允許明文流量。
 3. Apple Podcasts URL 以合法節目 ID 查 iTunes Lookup，驗證 feedUrl 並解析 RSS 才訂閱；`?i=` 不作節目 ID，Apple ID 僅作來源別名。
 4. MediaSessionService 唯一持有 ExoPlayer，UI 經 MediaController；下載與串流共用 Media3 CacheDataSource/SimpleCache，DownloadIndex 為下載狀態權威。
@@ -328,7 +328,7 @@ android-podcast/
 - 技術決策及一般故障由 Coding Agent 自主處理；只有第 11.2 節四類重大例外才詢問人工。
 - G0～G4 只作為品質驗證，不作為人工簽核或等待點；不能驗證的項目需明確記錄，不得偽稱通過。
 - 保留 RSS、Apple Podcasts 網址轉 RSS、播放、續播、背景播放與離線下載等 P0 核心需求，不以「簡化」為由刪減。
-- 若 RevA/RevB 的人工介入規則與本節牴觸，以 RevC 及 `AGENTS.md` RevC 條款為準。
+- 若 RevA/RevB 的人工介入規則與本節牴觸，以 RevC 及 `AGENTS.md` 的現行規則為準。
 
 ## 修訂紀錄：2026-12-27 圓桌第一批修正（個人自用）
 
@@ -342,7 +342,7 @@ android-podcast/
 - 播放進度寫入序列化、切集不歸零、服務結束等待最後一筆；預設速度於播放開始套用。
 - OPML 最小匯出／匯入（只搬訂閱網址）；POST_NOTIFICATIONS 宣告與非阻斷請求；
   略過集數與 0 集提示回饋 UI；enclosure 挑第一個有效音訊候選。
-- 未做（第二批或待決）：相對網址補全、http enclosure 安全升級、文件整併、簽章金鑰、
+- 當時未做（第二批或待決）：相對網址補全、http enclosure 安全升級、文件整併、簽章金鑰、
   純 HTTP 例外、私有 IP 檢查去留。
 
 ## 2027-01-02 訂閱來源驗證
