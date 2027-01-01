@@ -174,3 +174,15 @@ Codex 在 Windows、JDK 17、Android SDK 36 執行，Room 測試使用 Robolectr
 - `./gradlew.bat :app:testDebugUnitTest "-Dpodflow.networkTests=true"` **PASS**，80 項通過、0 失敗、0 略過，包含 Apple Lookup 與 NPR RSS。報告位於 `Build/app/reports/tests/testDebugUnitTest/index.html`。
 - `& "$env:ANDROID_HOME/build-tools/36.0.0/apksigner.bat" verify --verbose Build/app/outputs/apk/debug/app-debug.apk` **PASS**，v2 簽章有效。
 - 實機安裝與啟動 **NOT RUN**。ADB 無連線裝置，連接 Android 裝置後可依 README 驗證。
+
+## 個人簽署版 1.0.1（c096503）
+
+- R01 **PASS**。原檔及備份以 `keytool -list -alias podflow` 驗證均為 PrivateKeyEntry，憑證指紋一致。
+- R02 **PASS（本機）**。GitHub Actions Secrets 列出四個必要名稱，Git 記錄 gradlew 為 100755。
+  設定簽章環境變數及版本後執行 `./gradlew.bat --no-daemon :app:testDebugUnitTest :app:assembleRelease`。
+  78 項通過、2 項網路測試略過、0 失敗，BUILD SUCCESSFUL。
+- R03 **PASS（本機）**。以 Android SDK 36.0.0 執行 `apksigner verify --print-certs Build/app/outputs/apk/release/app-release.apk`，
+  簽章有效，憑證指紋與 R01 一致。versionCode 1，APK SHA-256 為
+  `5FE0227B50615344D32EB99455DC74C842EBB4FE1F2D59792EACA5E8403796FF`。
+- R02 **BLOCKED（GitHub）**。對 fix/roundtable-batch1 呼叫 workflow_dispatch 回傳 HTTP 404，
+  預設分支 main 尚無 build.yml。R03 遠端 Release 與實機安裝 **NOT RUN**。
