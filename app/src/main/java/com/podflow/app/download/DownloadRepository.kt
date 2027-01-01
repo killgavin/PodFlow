@@ -7,7 +7,7 @@ import androidx.media3.exoplayer.offline.Download
 import androidx.media3.exoplayer.offline.DownloadManager
 import androidx.media3.exoplayer.offline.DownloadRequest
 import androidx.media3.exoplayer.offline.DownloadService
-import androidx.media3.exoplayer.offline.Requirements
+import androidx.media3.exoplayer.scheduler.Requirements
 import com.podflow.app.data.local.PodFlowDatabase
 import com.podflow.app.data.local.entity.DownloadRecordEntity
 import com.podflow.app.data.remote.PodcastErrorKind
@@ -71,15 +71,13 @@ class DownloadRepository(
         // becomes metered), instead of only checking once when a download is enqueued.
         scope.launch {
             settingsRepository.settings.collect { settings ->
-                downloadManager.requirements = Requirements.Builder()
-                    .setRequiredNetworkType(
-                        if (settings.allowMeteredDownloads) {
-                            Requirements.NETWORK_TYPE_ANY
-                        } else {
-                            Requirements.NETWORK_TYPE_UNMETERED
-                        },
-                    )
-                    .build()
+                downloadManager.requirements = Requirements(
+                    if (settings.allowMeteredDownloads) {
+                        Requirements.NETWORK
+                    } else {
+                        Requirements.NETWORK_UNMETERED
+                    },
+                )
             }
         }
         downloadManager.resumeDownloads()
