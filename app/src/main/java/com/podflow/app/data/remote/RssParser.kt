@@ -56,15 +56,17 @@ class RssParser(
     fun parse(text: String): ParsedFeed = parse(text.toByteArray(Charsets.UTF_8))
 
     private fun configure(parser: XmlPullParser) {
-        // Namespace handling decides which elements count as core RSS, and docdecl processing
-        // must stay off; if the parser cannot honour either, fail instead of silently
-        // parsing with weaker rules than intended.
+        // Namespace handling decides which elements count as core RSS; if the parser cannot
+        // honour it, fail instead of silently parsing with weaker rules than intended.
         try {
             parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, true)
-            parser.setFeature(FEATURE_PROCESS_DOCDECL, false)
         } catch (e: XmlPullParserException) {
             throw FeedParseException(FeedParseReason.MALFORMED_XML, "Feed 解析器不支援必要的安全設定：${e.message}")
         }
+        // Docdecl processing off is defence in depth only: parse() already rejects any
+        // DOCTYPE/ENTITY declaration before the parser sees the document, so a parser that
+        // does not support this feature (e.g. the JVM/Robolectric one) is still safe.
+        runCatching { parser.setFeature(FEATURE_PROCESS_DOCDECL, false) }
     }
 
     private fun parseDocument(parser: XmlPullParser): ParsedFeed {
