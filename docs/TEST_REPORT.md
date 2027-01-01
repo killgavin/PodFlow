@@ -186,3 +186,16 @@ Codex 在 Windows、JDK 17、Android SDK 36 執行，Room 測試使用 Robolectr
   `5FE0227B50615344D32EB99455DC74C842EBB4FE1F2D59792EACA5E8403796FF`。
 - R02 **BLOCKED（GitHub）**。對 fix/roundtable-batch1 呼叫 workflow_dispatch 回傳 HTTP 404，
   預設分支 main 尚無 build.yml。R03 遠端 Release 與實機安裝 **NOT RUN**。
+
+## 10. 正式發布與實機驗證（2027-01-02，取代上方 NOT RUN 狀態）
+
+上方各節的 NOT RUN 為當時環境紀錄，保留作歷史；現況以本節為準。
+
+- 單元測試：78 項通過、2 項網路測試略過；開網路測試 80 項全過（Windows、JDK 17）。
+- GitHub Actions 首次執行因 Maven Central HTTP 429 中斷，重跑同一 run 後
+  測試、簽署建置、發布均成功，Release v1.0.1 發布（versionCode 1）。
+- Release APK 已下載驗證：SHA-256 與 GitHub 紀錄一致、簽章有效、
+  憑證與本機備份相符。
+- 實機冒煙：Gavin 於 2027-01-02 回報通過、目前正常，正式簽章版已安裝。
+- 未逐項驗證：藍牙耳機媒體鍵、計量/非計量網路切換下載暫停續傳、
+  通知權限拒絕情境——日常使用遇到問題再修。

@@ -2,7 +2,7 @@
 
 - 文件版本：v1.0 Baseline
 - 日期：2026-10-23
-- 狀態：已凍結 MVP 產品範圍；尚未實作／驗證
+- 狀態：已實作並發布固定簽章版（v1.0.1 起，2027-01-02 實機冒煙通過）；本文件為唯一有效規格，修訂見文末紀錄
 - 目標：交由 Coding Agent 依規格自主完成 Android MVP，盡量減少人工介入
 
 ## 1. 專案目標與決策原則
@@ -274,7 +274,7 @@ android-podcast/
 
 ### 15.1 版本及決策優先順序
 
-衝突時優先順序：本節明確補充 > SDD 其餘章節 > ARCHITECTURE.md > DATABASE.md > TEST_PLAN.md > TASKS.md。實作發現不可行時記錄 ADR，僅可在不改變 P0 行為與成本／隱私約束下自行修訂；重大變更必須取得人工同意。版本選擇需於 Phase 0 以 Android 官方及 Maven 發布資訊驗證，不能依賴本文件所列版本為最新。
+衝突時優先順序：本節明確補充 > SDD 其餘章節 > ARCHITECTURE.md > DATABASE.md > TEST_PLAN.md > DECISIONS.md。實作發現不可行時記錄 ADR，僅可在不改變 P0 行為與成本／隱私約束下自行修訂；重大變更必須取得人工同意。版本選擇需於 Phase 0 以 Android 官方及 Maven 發布資訊驗證，不能依賴本文件所列版本為最新。
 
 ### 15.2 重要行為約定
 
@@ -299,7 +299,7 @@ android-podcast/
 
 ## 16. 文件交付與變更管理
 
-每個 Phase 先更新 TASKS.md 的狀態，再實作、測試、附上實際輸出，最後更新 DECISIONS.md。禁止以沒有測試證據的推測代替 PASS。v1.0 的 P0 範圍凍結；後續變更建立 v1.1 修訂紀錄。
+變更先實作、測試、附上實際輸出，再更新 DECISIONS.md 與本文件修訂紀錄。禁止以沒有測試證據的推測代替 PASS。v1.0 的 P0 範圍凍結；後續變更建立 v1.1 修訂紀錄。
 
 
 ## 追加需求 US-10：Apple Podcasts 分享網址訂閱（v1.0 修訂 A）
@@ -358,3 +358,12 @@ Room 交易內重新核對來源，避免並行訂閱造成誤合併。
 先檢查四個簽章 Secrets，再執行單元測試、建置簽署 APK，最後發布
 PodFlow-v1.0.<run_number>.apk。標籤尾碼須等於 versionCode。缺少簽章資料或測試失敗時停止發布。
 金鑰與密碼只存於本機及 GitHub Secrets，備份須可用同一別名讀取。
+
+## 修訂紀錄：2027-01-02 文件整理
+
+- 文件去衝突：刪除舊草稿（_SOURCE_DRAFT_v0.1）、Phase 任務表（TASKS）、
+  技術審查表（TECH_REVIEW）與版本基準檔（VERSION），內容由 Git 歷史保存；
+  現行文件以 SDD（規格）、AGENTS（工作規則）、DECISIONS（ADR）、
+  TEST_PLAN/TEST_REPORT（測試）、PENDING_DECISIONS（未決）、
+  RELEASE_CHECKLIST（簽章與發布）為準。
+- 狀態同步：固定簽章、Actions 自動發布、App 內檢查更新、實機冒煙通過。

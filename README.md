@@ -4,7 +4,7 @@
 背景播放、離線下載，所有資料只留在本機。
 
 - 規格基準：`docs/SDD.md`（SDD v1.0 RevC, Personal MVP）
-- 狀態：Phase 0–4 實作完成，Debug/Release APK 可建置；實機驗證尚未執行（見 `docs/TEST_REPORT.md`）
+- 狀態：已發布固定簽章版（GitHub Release v1.0.1 起），實機冒煙通過；推 main 由 GitHub Actions 自動測試、簽署建置並發布 Release，App 設定頁可檢查更新
 
 ## 功能
 
@@ -30,7 +30,7 @@
 # local.properties: sdk.dir=E\:\\AndroidDev\\sdk
 
 .\gradlew.bat assembleDebug        # 產物位置見下方「建置輸出」
-.\gradlew.bat assembleRelease      # 未簽章，僅供檢查建置（見 docs/PENDING_DECISIONS.md）
+.\gradlew.bat assembleRelease      # 需簽章環境變數才產出可安裝版（見 docs/RELEASE_CHECKLIST.md）
 .\gradlew.bat testDebugUnitTest    # JVM + Robolectric 單元測試
 ```
 
@@ -52,12 +52,11 @@
 build 產物集中於 `Build\<module>`（專案根目錄下）：
 
 - Debug（可安裝，debug 簽章）：`Build\app\outputs\apk\debug\app-debug.apk`
-- Release（未簽章，不可安裝）：`Build\app\outputs\apk\release\app-release-unsigned.apk`
+- Release（固定簽章，可覆蓋更新）：`Build\app\outputs\apk\release\app-release.apk`；未設簽章環境變數時產出未簽章版、不可安裝
 
 ## 安裝
 
-1. 將 `app-debug.apk` 傳到手機；本機已複製一份到 `dist\PodFlow-1.0.0-debug.apk`
-   （Gradle 原始產出：`Build\app\outputs\apk\debug\app-debug.apk`）
+1. 從 GitHub Release 下載最新 `PodFlow-v1.0.<n>.apk` 到手機（或本機建置的簽章版 APK）
 2. 首次安裝需允許「安裝未知來源應用程式」。
 3. 開啟 PodFlow → 右下角「＋」→ 貼上 RSS 或 Apple Podcasts 網址 → 訂閱。
 
@@ -88,14 +87,13 @@ app/src/main/java/com/podflow/app/
 - `docs/DATABASE.md`：Room schema v1
 - `docs/TEST_PLAN.md`：測試矩陣
 - `docs/TEST_REPORT.md`：實際測試結果
-- `docs/TASKS.md`：Phase 與 Gate 狀態
+- `docs/RELEASE_CHECKLIST.md`：簽章金鑰保管與發布流程
 - `docs/DECISIONS.md`：ADR
 - `docs/PENDING_DECISIONS.md`：待人工處理事項
 - `AGENTS.md`：Coding Agent 規則
 
 ## 已知限制
 
-- 未在實機/模擬器驗證（背景播放、鎖屏、下載離線、通知控制）。
-- Release 變體沒有簽章設定，產出 `app-release-unsigned.apk`（不可安裝）；請使用 debug APK。
+- 實機冒煙已通過（2027-01-02）；藍牙耳機、計量網路切換等細項未逐項驗證，見 `docs/TEST_REPORT.md`。
 - 純 HTTP Feed 不支援（安全政策）。
 - 未提供目錄搜尋、帳號、雲端同步（非 MVP 範圍）。
